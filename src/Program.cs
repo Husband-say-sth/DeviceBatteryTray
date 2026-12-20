@@ -562,31 +562,19 @@ namespace PeripheralBattery
             batteryEntryItem.Children.Add(alertSettingsItem);
             batteryEntryItem.Children.Add(batteryHealthItem);
 
-            ModernMenuItem generalSettingsItem = new ModernMenuItem("常规设置", ModernIcon.Sliders, ModernAccent.Blue);
-            generalSettingsItem.Hint = "3 项";
-            generalSettingsItem.Children = new List<ModernMenuItem>();
-            generalSettingsItem.Children.Add(intervalItem);
-            generalSettingsItem.Children.Add(nameLanguageItem);
-            generalSettingsItem.Children.Add(autoStartItem);
-
-            ModernMenuItem deviceSettingsItem = new ModernMenuItem("设备管理", ModernIcon.Globe, ModernAccent.Teal);
-            deviceSettingsItem.Hint = "2 项";
-            deviceSettingsItem.Children = new List<ModernMenuItem>();
-            deviceSettingsItem.Children.Add(refreshNamesItem);
-            deviceSettingsItem.Children.Add(restoreHiddenItem);
-
-            ModernMenuItem backupSettingsItem = new ModernMenuItem("配置备份", ModernIcon.Export, ModernAccent.Purple);
-            backupSettingsItem.Hint = "2 项";
-            backupSettingsItem.Children = new List<ModernMenuItem>();
-            backupSettingsItem.Children.Add(backupExportItem);
-            backupSettingsItem.Children.Add(backupImportItem);
-
             settingsEntryItem = new ModernMenuItem("程序设置", ModernIcon.Sliders, ModernAccent.Blue);
             settingsEntryItem.Children = new List<ModernMenuItem>();
-            settingsEntryItem.Children.Add(generalSettingsItem);
+            settingsEntryItem.Children.Add(intervalItem);
             settingsEntryItem.Children.Add(themeEntryItem);
-            settingsEntryItem.Children.Add(deviceSettingsItem);
-            settingsEntryItem.Children.Add(backupSettingsItem);
+            settingsEntryItem.Children.Add(autoStartItem);
+            settingsEntryItem.Children.Add(ModernMenuItem.Separator());
+            settingsEntryItem.Children.Add(nameLanguageItem);
+            settingsEntryItem.Children.Add(refreshNamesItem);
+            settingsEntryItem.Children.Add(ModernMenuItem.Separator());
+            settingsEntryItem.Children.Add(restoreHiddenItem);
+            settingsEntryItem.Children.Add(ModernMenuItem.Separator());
+            settingsEntryItem.Children.Add(backupExportItem);
+            settingsEntryItem.Children.Add(backupImportItem);
             settingsEntryItem.Children.Add(ModernMenuItem.Separator());
             settingsEntryItem.Children.Add(guideItem);
 
