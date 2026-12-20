@@ -567,7 +567,6 @@ namespace PeripheralBattery
             displayEntryItem.Children = new List<ModernMenuItem>();
             displayEntryItem.Children.Add(floatBarItem);
             displayEntryItem.Children.Add(ModernMenuItem.Separator());
-            displayEntryItem.Children.Add(nameLanguageItem);
             displayEntryItem.Children.Add(refreshNamesItem);
             displayEntryItem.Children.Add(ModernMenuItem.Separator());
             displayEntryItem.Children.Add(restoreHiddenItem);
@@ -576,6 +575,7 @@ namespace PeripheralBattery
             settingsEntryItem.Children = new List<ModernMenuItem>();
             settingsEntryItem.Children.Add(intervalItem);
             settingsEntryItem.Children.Add(themeEntryItem);
+            settingsEntryItem.Children.Add(nameLanguageItem);
             settingsEntryItem.Children.Add(autoStartItem);
             settingsEntryItem.Children.Add(ModernMenuItem.Separator());
             settingsEntryItem.Children.Add(backupExportItem);
@@ -583,7 +583,7 @@ namespace PeripheralBattery
             settingsEntryItem.Children.Add(ModernMenuItem.Separator());
             settingsEntryItem.Children.Add(guideItem);
 
-            deviceBatteryEntry = new ModernMenuItem("已连接设备电量", ModernIcon.Battery, ModernAccent.Green);
+            deviceBatteryEntry = new ModernMenuItem("已连接设备", ModernIcon.Battery, ModernAccent.Green);
             deviceBatteryEntry.Children = new List<ModernMenuItem>();
 
             ModernMenuItem exitItem = new ModernMenuItem("退出", ModernIcon.Exit, ModernAccent.Red);
