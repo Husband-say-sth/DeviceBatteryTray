@@ -3217,6 +3217,17 @@ namespace PeripheralBattery
             }
         }
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                // WS_EX_COMPOSITED：主面板首次显示时整棵控件树离屏合成后再一次呈现，避免标题栏、卡片、标签与列表逐块刷出
+                cp.ExStyle |= 0x02000000;
+                return cp;
+            }
+        }
+
         private void ApplyRegion()
         {
             try
@@ -3654,6 +3665,9 @@ namespace PeripheralBattery
         public void ShowNearTray()
         {
             if (dragRow != null) CancelActiveDrag();
+            // 在显示窗口前一次性完成滚动归零与列表布局，避免窗口出现后控件跳动、二次重绘造成割裂感
+            scrollY = 0;
+            LayoutRows();
             Screen screen = Screen.PrimaryScreen;
             Rectangle wa = screen.WorkingArea;
             int x = wa.Right - Width - UiTheme.S(8);
@@ -3661,9 +3675,6 @@ namespace PeripheralBattery
             Location = new Point(Math.Max(wa.Left, x), Math.Max(wa.Top, y));
             Show();
             Activate();
-            BringToFront();
-            scrollY = 0;
-            LayoutRows();
         }
 
         public void FocusDevice(string id)

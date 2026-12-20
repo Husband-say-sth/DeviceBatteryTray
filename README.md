@@ -5,7 +5,7 @@
 Windows 任务栏托盘中的笔记本与外设电量监控工具。鼠标、键盘、手柄、耳机、手机等无线设备的电量，以及笔记本电池状态，打开面板就能看到。
 
 ![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?logo=windows)
-![Version 1.0.1](https://img.shields.io/badge/version-1.0.1-blue)
+![Version 1.0.2](https://img.shields.io/badge/version-1.0.2-blue)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
 
@@ -15,8 +15,8 @@ Windows 任务栏托盘中的笔记本与外设电量监控工具。鼠标、键
 
 前往 [Releases](../../releases/latest) 下载最新版本：
 
-- **安装版（推荐）**：`DeviceBatteryTray_Setup_1.0.1.exe`，可选安装目录、桌面快捷方式和开机自启，自带给卸载项
-- **便携版**：`DeviceBatteryTray-1.0.1-win-x64.zip`，解压后直接运行 `DeviceBatteryTray.exe`
+- **安装版（推荐）**：`DeviceBatteryTray_Setup_1.0.2.exe`，可选安装目录、桌面快捷方式和开机自启，自带给卸载项
+- **便携版**：`DeviceBatteryTray-1.0.2-win-x64.zip`，解压后直接运行 `DeviceBatteryTray.exe`
 - **校验和**：`SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 核对
 
 > 当前安装包未做商业代码签名，Windows SmartScreen 可能提示“未知发布者”。确认文件来自本仓库 Release 后，点击“更多信息 → 仍要运行”即可。
@@ -57,13 +57,13 @@ Windows 任务栏托盘中的笔记本与外设电量监控工具。鼠标、键
 
 ### 安装版
 
-1. 从 [Releases](../../releases/latest) 下载并运行 `DeviceBatteryTray_Setup_1.0.1.exe`。
+1. 从 [Releases](../../releases/latest) 下载并运行 `DeviceBatteryTray_Setup_1.0.2.exe`。
 2. 按向导选择安装目录，按需勾选“创建桌面快捷方式”“开机自动启动”。
 3. 安装完成后会启动程序并打开使用说明；之后可随时在托盘右键菜单“使用说明”中再次查看。
 
 ### 便携版
 
-1. 下载并解压 `DeviceBatteryTray-1.0.1-win-x64.zip` 到任意可写目录。
+1. 下载并解压 `DeviceBatteryTray-1.0.2-win-x64.zip` 到任意可写目录。
 2. 直接运行 `DeviceBatteryTray.exe`（`BatteryTray.exe` 必须与它在同一目录）。
 3. 也可以运行 `Install.cmd` 安装到当前用户目录 `%LOCALAPPDATA%\Programs\DeviceBatteryTray` 并创建快捷方式与开机自启。
 
@@ -104,7 +104,7 @@ Windows 任务栏托盘中的笔记本与外设电量监控工具。鼠标、键
 .\installer\build-installer.ps1
 
 # 一键生成安装包、便携 zip 与 SHA256SUMS.txt
-.\scripts\package-release.ps1 -Version 1.0.1
+.\scripts\package-release.ps1 -Version 1.0.2
 ```
 
 目录说明：
