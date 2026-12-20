@@ -1,0 +1,12 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+[assembly: AssemblyTitle("外设电量")]
+[assembly: AssemblyDescription("笔记本与外设电量托盘面板")]
+[assembly: AssemblyProduct("DeviceBatteryTray")]
+[assembly: AssemblyCompany("Husband-say-sth")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Husband-say-sth")]
+[assembly: ComVisible(false)]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]

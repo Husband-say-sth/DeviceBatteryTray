@@ -1,0 +1,48 @@
+name: Bug report / 问题反馈
+description: 反馈运行异常、界面问题或设备电量识别问题
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量附上版本、系统信息与日志，方便定位问题。
+        提交前请确认日志和截图中没有你不想公开的私人信息。
+  - type: input
+    id: app-version
+    attributes:
+      label: 程序版本
+      description: 例如 v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      description: 例如 Windows 11 23H2 x64
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 请描述复现步骤、预期结果和实际结果
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: 涉及的外设
+      description: 品牌、型号、连接方式（蓝牙 / 2.4G / 有线），以及显示的电量或“电量不可用”
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或崩溃报告
+      description: 可粘贴 `data\app.log` 或 `data\crashes\` 中的相关片段
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issues，未找到相同问题
+          required: true
