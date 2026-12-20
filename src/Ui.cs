@@ -4206,7 +4206,7 @@ namespace PeripheralBattery
             Controls.Add(closeButton);
 
             Label footer = new Label();
-            footer.Text = "外设电量 1.7.0  ·  Windows 10/11  ·  .NET Framework 4.8";
+            footer.Text = AppVersion.Display + "  ·  Windows 10/11  ·  .NET Framework 4.8";
             footer.Font = new Font("Microsoft YaHei UI", 8f, FontStyle.Regular);
             footer.ForeColor = UiTheme.Dim;
             footer.BackColor = Color.Transparent;
@@ -5292,7 +5292,7 @@ namespace PeripheralBattery
     {
         private sealed class BatteryHealthView : Control
         {
-            private readonly LaptopInfo info;
+            private LaptopInfo info;
 
             public BatteryHealthView(LaptopInfo value)
             {
@@ -5300,6 +5300,12 @@ namespace PeripheralBattery
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                          ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
                 BackColor = UiTheme.Card;
+            }
+
+            public void SetInfo(LaptopInfo value)
+            {
+                info = value ?? new LaptopInfo();
+                Invalidate();
             }
 
             protected override void OnPaint(PaintEventArgs e)
@@ -5352,7 +5358,7 @@ namespace PeripheralBattery
                     y += rowH;
                     DrawDetailRow(g, "电池损耗", lossWh.ToString("0.0") + " Wh（" + lossPercent + "%）", rowX, y, rowW, rowH, rowLabelFont, rowValueFont, lossPercent >= 20 ? UiTheme.Warn : UiTheme.Text, UiTheme.Muted);
                     y += rowH;
-                    string cycles = info.CycleCount >= 0 ? info.CycleCount + " 次" : "系统未提供";
+                    string cycles = info.CycleCount > 0 ? info.CycleCount + " 次" : "系统未提供";
                     DrawDetailRow(g, "循环次数", cycles, rowX, y, rowW, rowH, rowLabelFont, rowValueFont, UiTheme.Text, UiTheme.Muted);
 
                     int barX = pad;
@@ -5409,7 +5415,7 @@ namespace PeripheralBattery
             }
         }
 
-        public BatteryHealthDialog(LaptopInfo laptop)
+        public BatteryHealthDialog(LaptopInfo laptop, Action refreshRequested)
         {
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
@@ -5468,6 +5474,51 @@ namespace PeripheralBattery
             hint.Size = new Size(UiTheme.S(430), UiTheme.S(54));
             hint.TextAlign = ContentAlignment.TopLeft;
             Controls.Add(hint);
+
+            string modelForRefresh = laptop != null ? (laptop.Model ?? "") : "";
+            Button refreshButton = new Button();
+            refreshButton.Text = "重新检测";
+            refreshButton.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            refreshButton.Location = new Point(UiTheme.S(282), UiTheme.S(378));
+            refreshButton.Size = new Size(UiTheme.S(88), UiTheme.S(30));
+            refreshButton.FlatStyle = FlatStyle.Flat;
+            refreshButton.BackColor = UiTheme.Control;
+            refreshButton.ForeColor = UiTheme.Text;
+            refreshButton.FlatAppearance.BorderColor = UiTheme.Line;
+            refreshButton.Cursor = Cursors.Hand;
+            refreshButton.Click += delegate
+            {
+                refreshButton.Enabled = false;
+                refreshButton.Text = "检测中…";
+                if (refreshRequested != null) { try { refreshRequested(); } catch { } }
+                Task.Run(delegate
+                {
+                    LaptopInfo fresh = null;
+                    try
+                    {
+                        Backend.RefreshBatteryHealth();
+                        fresh = Backend.ReadLaptop(modelForRefresh);
+                    }
+                    catch { }
+                    try
+                    {
+                        if (!IsDisposed && IsHandleCreated)
+                        {
+                            BeginInvoke(new Action(delegate
+                            {
+                                if (fresh != null) view.SetInfo(fresh);
+                                hint.Text = "数据来源：Windows 电池报告（powercfg /batteryreport）。最近检测："
+                                    + DateTime.Now.ToString("HH:mm:ss")
+                                    + "。健康度 = 实际满容量 ÷ 设计容量，会随充放电循环自然下降，仅供参考。";
+                                refreshButton.Text = "重新检测";
+                                refreshButton.Enabled = true;
+                            }));
+                        }
+                    }
+                    catch { }
+                });
+            };
+            Controls.Add(refreshButton);
 
             Button closeButton = new Button();
             closeButton.Text = "关闭";

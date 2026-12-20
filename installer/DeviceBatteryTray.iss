@@ -1,5 +1,7 @@
 #define MyAppName "外设电量"
-#define MyAppVersion "1.0.2"
+#ifndef MyAppVersion
+  #define MyAppVersion "0.0.0"
+#endif
 #define MyAppPublisher "DeviceBatteryTray"
 #define MyAppExeName "DeviceBatteryTray.exe"
 
@@ -30,7 +32,7 @@ OutputBaseFilename=DeviceBatteryTray_Setup_{#MyAppVersion}
 SetupIconFile=..\src\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
-VersionInfoVersion=1.0.2.0
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} 安装程序
 VersionInfoProductName={#MyAppName}
@@ -60,9 +62,6 @@ Source: "..\dist\DeviceBatteryTray\LICENSE-Voltide.txt"; DestDir: "{app}"; Flags
 Source: "..\dist\DeviceBatteryTray\THIRD_PARTY_LICENSES-BatteryTray.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\DeviceBatteryTray\THIRD_PARTY_NOTICES-BatteryTray.md"; DestDir: "{app}"; Flags: ignoreversion
 
-[Dirs]
-Name: "{app}\data"; Permissions: users-modify
-
 [Icons]
 Name: "{group}\外设电量"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\使用说明"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--guide"
@@ -78,9 +77,6 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--guide"; Description: "启动�
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#MyAppExeName} /F /T"; Flags: runhidden; RunOnceId: "StopDeviceBatteryTrayUninstall"
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM BatteryTray.exe /F"; Flags: runhidden; RunOnceId: "StopBatteryTrayUninstall"
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}\data"
 
 [Code]
 function IsDotNet48Installed(): Boolean;

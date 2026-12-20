@@ -1,10 +1,14 @@
 param(
-    [string]$Version = '1.0.2',
+    [string]$Version = '',
     [string]$Iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = (Get-Content -Raw -LiteralPath (Join-Path $root 'version.txt')).Trim()
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "版本号格式无效：$Version" }
 $dist = Join-Path $root 'dist'
 $appDist = Join-Path $dist 'DeviceBatteryTray'
 $setup = Join-Path $dist ("DeviceBatteryTray_Setup_$Version.exe")
@@ -15,7 +19,7 @@ $sums = Join-Path $dist 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $Iscc)) {
     throw "未找到 Inno Setup 编译器：$Iscc。请安装 Inno Setup 6，或通过 -Iscc 指定 ISCC.exe。"
 }
-& $Iscc (Join-Path $root 'installer\DeviceBatteryTray.iss')
+& $Iscc ("/DMyAppVersion=" + $Version) (Join-Path $root 'installer\DeviceBatteryTray.iss')
 if (-not (Test-Path -LiteralPath $setup)) {
     throw "未生成安装包：$setup"
 }

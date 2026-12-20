@@ -41,7 +41,9 @@ namespace PeripheralBattery
 
     public class AppState
     {
+        public int SchemaVersion { get; set; }
         public List<DeviceRecord> Devices { get; set; }
+        public string LogLevel { get; set; }
         public int PollSeconds { get; set; }
         public int BackgroundPollSeconds { get; set; }
         public string Theme { get; set; }
@@ -64,7 +66,9 @@ namespace PeripheralBattery
         public int FeaturesVersion { get; set; }
         public AppState()
         {
+            SchemaVersion = 0;
             Devices = new List<DeviceRecord>();
+            LogLevel = "Info";
             PollSeconds = 60;
             BackgroundPollSeconds = 600;
             Theme = "dark";
@@ -84,7 +88,7 @@ namespace PeripheralBattery
             FloatBarTop = -1;
             FloatBarMini = false;
             FloatBarDeviceIds = new List<string>();
-            FeaturesVersion = 3;
+            FeaturesVersion = 0;
         }
     }
 

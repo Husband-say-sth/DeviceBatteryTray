@@ -28,6 +28,7 @@ namespace PeripheralBattery
         public int PollSeconds { get; set; }
         public int BackgroundPollSeconds { get; set; }
         public bool RefreshNow { get; set; }
+        public bool RefreshBatteryHealth { get; set; }
     }
 
     public class CollectorReading
@@ -83,8 +84,15 @@ namespace PeripheralBattery
         private static readonly object WriteLock = new object();
         private static int requestSeq;
 
-        public static readonly string SnapshotPath = Path.Combine(StateStore.Folder, CollectorConstants.SnapshotFileName);
-        public static readonly string RequestPath = Path.Combine(StateStore.Folder, CollectorConstants.RequestFileName);
+        public static string SnapshotPath
+        {
+            get { return Path.Combine(StateStore.Folder, CollectorConstants.SnapshotFileName); }
+        }
+
+        public static string RequestPath
+        {
+            get { return Path.Combine(StateStore.Folder, CollectorConstants.RequestFileName); }
+        }
 
         private static JavaScriptSerializer CreateSerializer()
         {
@@ -94,6 +102,11 @@ namespace PeripheralBattery
         }
 
         public static void WriteRequest(bool panelVisible, int pollSeconds, int backgroundSeconds, bool refreshNow)
+        {
+            WriteRequest(panelVisible, pollSeconds, backgroundSeconds, refreshNow, false);
+        }
+
+        public static void WriteRequest(bool panelVisible, int pollSeconds, int backgroundSeconds, bool refreshNow, bool refreshBatteryHealth)
         {
             try
             {
@@ -106,6 +119,7 @@ namespace PeripheralBattery
                     req.PollSeconds = pollSeconds;
                     req.BackgroundPollSeconds = backgroundSeconds;
                     req.RefreshNow = refreshNow;
+                    req.RefreshBatteryHealth = refreshBatteryHealth;
                     Directory.CreateDirectory(StateStore.Folder);
                     WriteAtomic(RequestPath, Serializer.Serialize(req));
                 }
@@ -186,18 +200,7 @@ namespace PeripheralBattery
 
         private static void WriteAtomic(string path, string text)
         {
-            string temp = path + "." + Process.GetCurrentProcess().Id + ".tmp";
-            File.WriteAllText(temp, text, new UTF8Encoding(false));
-            try
-            {
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
-            }
-            catch
-            {
-                try { if (File.Exists(path)) File.Delete(path); } catch { }
-                File.Move(temp, path);
-            }
+            AtomicFile.WriteAllText(path, text);
         }
 
         public static PollResult ToPollResult(CollectorSnapshot snapshot)
@@ -370,9 +373,11 @@ namespace PeripheralBattery
         public static int Run()
         {
             SetProcessDPIAware();
+            StateStore.InitializeStorage();
             StateStore.ProcessRole = "collector";
             CrashDiagnostics.InstallProcessHandlers("collector");
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+            try { Backend.CleanupStaleTemp(); } catch { }
 
             bool createdNew;
             int exitCode = 0;
@@ -411,6 +416,7 @@ namespace PeripheralBattery
             DateTime lastPollUtc = DateTime.MinValue;
             bool lastThrottled = false;
             string lastReason = "";
+            bool pendingHealthRefresh = false;
 
             while (true)
             {
@@ -426,6 +432,11 @@ namespace PeripheralBattery
                     if (req.BackgroundPollSeconds >= 1 && req.BackgroundPollSeconds <= CollectorConstants.MaxIntervalSeconds)
                         backgroundSeconds = req.BackgroundPollSeconds;
                     if (req.RefreshNow) lastPollUtc = DateTime.MinValue;
+                    if (req.RefreshBatteryHealth)
+                    {
+                        pendingHealthRefresh = true;
+                        lastPollUtc = DateTime.MinValue;
+                    }
                     StateStore.Log("collector: config visible=" + panelVisible + " active=" + pollSeconds + "s background=" + backgroundSeconds + "s refresh=" + req.RefreshNow);
                 }
 
@@ -447,6 +458,12 @@ namespace PeripheralBattery
                 {
                     lastPollUtc = DateTime.UtcNow;
                     snapshotSeq++;
+                    if (pendingHealthRefresh)
+                    {
+                        pendingHealthRefresh = false;
+                        try { Backend.RefreshBatteryHealth(); }
+                        catch (Exception ex) { StateStore.LogDebug("refresh battery health failed: " + ex.Message); }
+                    }
                     PollOnce(backendPath, snapshotSeq, panelVisible, throttled, reason, effectiveSeconds, ref laptopModel);
                     continue;
                 }

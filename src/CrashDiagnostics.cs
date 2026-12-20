@@ -69,8 +69,8 @@ namespace PeripheralBattery
 
         private static string GetVersion()
         {
-            try { return typeof(CrashDiagnostics).Assembly.GetName().Version.ToString(); }
-            catch { return "unknown"; }
+            try { return typeof(CrashDiagnostics).Assembly.GetName().Version.ToString() + " / " + AppVersion.Number; }
+            catch { try { return AppVersion.Number; } catch { return "unknown"; } }
         }
 
         private static string WriteReport(string role, string body)
@@ -98,7 +98,8 @@ namespace PeripheralBattery
                         }
                     }
                     catch { }
-                    File.WriteAllText(path, full.ToString(), new UTF8Encoding(false));
+                    string content = LimitSize(full.ToString(), 512 * 1024);
+                    File.WriteAllText(path, content, new UTF8Encoding(false));
                     PruneOldReports(folder);
                     return path;
                 }
@@ -107,6 +108,26 @@ namespace PeripheralBattery
             {
                 return "";
             }
+        }
+
+        private static string LimitSize(string text, int maxBytes)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            UTF8Encoding encoding = new UTF8Encoding(false);
+            if (encoding.GetByteCount(text) <= maxBytes) return text;
+            const string marker = "\r\n...[truncated]...\r\n";
+            int headChars = Math.Min(text.Length, 8192);
+            string head = text.Substring(0, headChars);
+            int tailChars = Math.Min(text.Length, maxBytes / 2);
+            string tail = text.Substring(text.Length - tailChars);
+            string combined = head + marker + tail;
+            while (encoding.GetByteCount(combined) > maxBytes && tail.Length > 0)
+            {
+                tailChars = Math.Max(0, tailChars / 2);
+                tail = tailChars > 0 ? text.Substring(text.Length - tailChars) : "";
+                combined = head + marker + tail;
+            }
+            return combined;
         }
 
         private static void PruneOldReports(string folder)

@@ -13,11 +13,23 @@ if (-not (Test-Path -LiteralPath $Csc)) {
 }
 
 $files = Get-ChildItem -LiteralPath $src -Filter '*.cs' -File | ForEach-Object { $_.FullName }
+$version = (Get-Content -Raw -LiteralPath (Join-Path $root 'version.txt')).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt 格式无效：$version" }
+$versionInfoPath = Join-Path $src 'VersionInfo.g.cs'
+$versionInfoText = 'namespace PeripheralBattery { internal static class AppVersion { public const string Number = "' + $version + '"; public const string Display = "外设电量 " + Number; } }' + "`r`n"
+[IO.File]::WriteAllText($versionInfoPath, $versionInfoText, (New-Object Text.UTF8Encoding($false)))
+$objDir = Join-Path $root 'obj'
+if (-not (Test-Path -LiteralPath $objDir)) { New-Item -ItemType Directory -Path $objDir -Force | Out-Null }
+$manifestPath = Join-Path $objDir 'app.manifest'
+$manifestText = Get-Content -Raw -LiteralPath (Join-Path $src 'app.manifest')
+$manifestText = $manifestText -replace 'version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+" name="DeviceBatteryTray\.app"', ('version="' + $version + '.0" name="DeviceBatteryTray.app"')
+[IO.File]::WriteAllText($manifestPath, $manifestText, (New-Object Text.UTF8Encoding($false)))
+$files = Get-ChildItem -LiteralPath $src -Filter '*.cs' -File | ForEach-Object { $_.FullName }
 $cscArgs = @(
     '/nologo', '/target:winexe', '/optimize+',
     ('/out:' + $exe),
     ('/win32icon:' + (Join-Path $src 'app.ico')),
-    ('/win32manifest:' + (Join-Path $src 'app.manifest')),
+    ('/win32manifest:' + $manifestPath),
     '/reference:System.dll', '/reference:System.Core.dll',
     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
     '/reference:System.Web.Extensions.dll', '/reference:System.Management.dll'

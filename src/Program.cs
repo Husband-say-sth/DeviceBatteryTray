@@ -28,6 +28,7 @@ namespace PeripheralBattery
         [STAThread]
         private static int Main(string[] args)
         {
+            StateStore.InitializeStorage();
             if (HasArg(args, "--worker")) return RunWorker(args);
             if (HasArg(args, "--collector")) return CollectorProcess.Run();
             return RunSupervisor(args);
@@ -374,6 +375,15 @@ namespace PeripheralBattery
 
     internal sealed class TrayContext : ApplicationContext
     {
+        private sealed class AlertItem
+        {
+            public string Title;
+            public string Body;
+            public string DeviceId;
+            public string Kind;
+            public DateTime CreatedUtc;
+        }
+
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr hIcon);
 
@@ -401,7 +411,8 @@ namespace PeripheralBattery
         private bool systemEventsHooked;
         private readonly System.Windows.Forms.Timer timer;
         private readonly System.Windows.Forms.Timer alertTimer;
-        private readonly Queue<string[]> alertQueue;
+        private readonly Queue<AlertItem> alertQueue;
+        private readonly Dictionary<string, DateTime> alertLastEnqueueUtc;
         private readonly HashSet<string> lowNotified;
         private readonly HashSet<string> fullNotified;
         private readonly Dictionary<string, bool> alertLastOnline;
@@ -433,14 +444,7 @@ namespace PeripheralBattery
             this.showEvent = showEvent;
 
             state = StateStore.Load();
-            if (state.PollSeconds < 1) state.PollSeconds = 60;
-            if (state.PollSeconds > 86400) state.PollSeconds = 86400;
-            if (state.BackgroundPollSeconds < 1 || state.BackgroundPollSeconds > 86400)
-                state.BackgroundPollSeconds = 600;
-            if (!string.Equals(state.Theme, "light", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(state.Theme, "system", StringComparison.OrdinalIgnoreCase))
-                state.Theme = "dark";
-            if (!string.Equals(state.NameLanguage, "en", StringComparison.OrdinalIgnoreCase)) state.NameLanguage = "zh";
+            StateStore.SetLogLevel(state.LogLevel);
             UiTheme.ShowChinese = !string.Equals(state.NameLanguage, "en", StringComparison.OrdinalIgnoreCase);
             if (state.NameResolverVersion < NameResolver.Version)
             {
@@ -461,51 +465,8 @@ namespace PeripheralBattery
                 state.NameResolverVersion = NameResolver.Version;
                 StateStore.Save(state);
             }
-            if (state.LowBatteryThreshold < AlertSettings.MinThreshold || state.LowBatteryThreshold > AlertSettings.MaxThreshold)
-                state.LowBatteryThreshold = AlertSettings.Default;
             AlertSettings.GlobalThreshold = state.LowBatteryThreshold;
-            foreach (DeviceRecord knownDevice in state.Devices)
-            {
-                if (knownDevice == null) continue;
-                if (knownDevice.LowBatteryThreshold.HasValue &&
-                    (knownDevice.LowBatteryThreshold.Value < AlertSettings.MinThreshold || knownDevice.LowBatteryThreshold.Value > AlertSettings.MaxThreshold))
-                    knownDevice.LowBatteryThreshold = null;
-            }
             UiTheme.Apply(ResolveEffectiveDark());
-
-            bool upgradedFeatures = state.FeaturesVersion < 1;
-            if (upgradedFeatures)
-            {
-                state.FullAlertEnabled = true;
-                state.DisconnectAlertEnabled = false;
-                state.QuietHoursEnabled = false;
-                state.QuietStartHour = 23;
-                state.QuietEndHour = 7;
-                state.FloatBarVisible = false;
-                state.FloatBarTopMost = true;
-                state.FloatBarOpacity = 1.0;
-                state.FloatBarLeft = -1;
-                state.FloatBarTop = -1;
-                state.FeaturesVersion = 1;
-            }
-            if (state.FeaturesVersion < 2)
-            {
-                state.ConnectAlertEnabled = true;
-                state.FeaturesVersion = 2;
-                upgradedFeatures = true;
-            }
-            if (state.FeaturesVersion < 3)
-            {
-                state.FloatBarMini = false;
-                if (state.FloatBarDeviceIds == null) state.FloatBarDeviceIds = new List<string>();
-                state.FeaturesVersion = 3;
-                upgradedFeatures = true;
-            }
-            if (state.FloatBarDeviceIds == null) state.FloatBarDeviceIds = new List<string>();
-            if (state.QuietStartHour < 0 || state.QuietStartHour > 23) state.QuietStartHour = 23;
-            if (state.QuietEndHour < 0 || state.QuietEndHour > 23) state.QuietEndHour = 7;
-            if (state.FloatBarOpacity < 0.5 || state.FloatBarOpacity > 1.0) state.FloatBarOpacity = 1.0;
-            if (upgradedFeatures) StateStore.Save(state);
 
             laptopModel = "";
             laptop = new LaptopInfo();
@@ -660,7 +621,8 @@ namespace PeripheralBattery
             alertTimer = new System.Windows.Forms.Timer();
             alertTimer.Interval = 9000;
             alertTimer.Tick += delegate { ShowNextLowBatteryAlert(); };
-            alertQueue = new Queue<string[]>();
+            alertQueue = new Queue<AlertItem>();
+            alertLastEnqueueUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             lowNotified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             fullNotified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             alertLastOnline = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -673,6 +635,8 @@ namespace PeripheralBattery
             listenerThread.Start();
 
             UpdateTrayText();
+            string startupNotice = StateStore.ConsumeNotice();
+            if (!string.IsNullOrEmpty(startupNotice)) ShowNoticeToast("配置提示", startupNotice, true);
             StartRefresh();
             EnsureChineseNames(false);
             if (showGuide) ShowUsageGuide();
@@ -772,6 +736,9 @@ namespace PeripheralBattery
             if (trayMenu == null) return;
             string nextDevices = RebuildDeviceBatteryMenu();
             autoStartItem.Checked = IsAutoStart();
+            autoStartItem.Text = RunEntryPointsToCurrentExe() && IsAutoStartDisabledBySystem()
+                ? "开机自启（已被系统禁用）"
+                : "开机自启";
             intervalItem.Hint = "前台 " + FormatPollShort(GetPollSeconds()) + " · 后台 " + FormatPollShort(GetBackgroundPollSeconds());
             lowThresholdItem.Hint = state.LowBatteryThreshold + "%";
 
@@ -1111,7 +1078,8 @@ namespace PeripheralBattery
 
         private void ShowBatteryHealthDialog()
         {
-            using (BatteryHealthDialog dialog = new BatteryHealthDialog(laptop))
+            using (BatteryHealthDialog dialog = new BatteryHealthDialog(laptop,
+                delegate { CollectorBridge.WriteRequest(panel.Visible, GetPollSeconds(), GetBackgroundPollSeconds(), true, true); }))
             {
                 SuspendPanelDismiss();
                 try { dialog.ShowDialog(panel); }
@@ -1258,6 +1226,7 @@ namespace PeripheralBattery
             alertsInitialized = false;
             alertTimer.Stop();
             alertQueue.Clear();
+            alertLastEnqueueUtc.Clear();
             lowNotified.Clear();
             fullNotified.Clear();
             alertLastOnline.Clear();
@@ -1354,14 +1323,26 @@ namespace PeripheralBattery
         private bool IsQuietHoursNow()
         {
             if (state == null || !state.QuietHoursEnabled) return false;
-            int start = state.QuietStartHour;
-            int end = state.QuietEndHour;
-            if (start < 0 || start > 23) start = 23;
-            if (end < 0 || end > 23) end = 7;
-            if (start == end) return false;
-            int hour = DateTime.Now.Hour;
-            if (start < end) return hour >= start && hour < end;
-            return hour >= start || hour < end;
+            return AlertRules.IsInQuietHours(DateTime.Now, state.QuietStartHour, state.QuietEndHour);
+        }
+
+        private void EnqueueAlert(string title, string body, string deviceId, string kind)
+        {
+            DateTime now = DateTime.UtcNow;
+            string key = (deviceId ?? "") + "|" + (kind ?? "");
+            DateTime last;
+            if (alertLastEnqueueUtc.TryGetValue(key, out last) &&
+                (now - last).TotalSeconds < AlertRules.DuplicateCooldownSeconds)
+                return;
+            alertLastEnqueueUtc[key] = now;
+            AlertItem item = new AlertItem();
+            item.Title = title;
+            item.Body = body;
+            item.DeviceId = deviceId ?? "";
+            item.Kind = kind ?? "";
+            item.CreatedUtc = now;
+            alertQueue.Enqueue(item);
+            while (alertQueue.Count > AlertRules.MaxQueueCount) alertQueue.Dequeue();
         }
 
         private void ShowGlobalThresholdDialog()
@@ -1506,7 +1487,7 @@ namespace PeripheralBattery
                 {
                     string zh = "";
                     try { zh = NameResolver.ResolveOnline(item.Item2, item.Item3); }
-                    catch (Exception ex) { StateStore.Log("resolve name: " + ex.Message); }
+                    catch (Exception ex) { StateStore.LogDebug("resolve name: " + ex.Message); }
                     string id = item.Item1;
                     string resolved = zh ?? "";
                     try
@@ -1799,7 +1780,7 @@ namespace PeripheralBattery
                     {
                         lowNotified.Add(d.Id);
                         string level = (d.Estimate ? "约 " : "") + d.Level.Value + "%";
-                        alertQueue.Enqueue(new string[] { "外设电量不足", name + " 电量仅剩 " + level + "，该充电了。" });
+                        EnqueueAlert("外设电量不足", name + " 电量仅剩 " + level + "，该充电了。", d.Id, "Low");
                     }
                 }
 
@@ -1810,11 +1791,11 @@ namespace PeripheralBattery
                 {
                     string body = name + " 已连接";
                     if (d.Level.HasValue) body += "，当前电量 " + (d.Estimate ? "约 " : "") + d.Level.Value + "%";
-                    alertQueue.Enqueue(new string[] { "新外设已接入", body + "。" });
+                    EnqueueAlert("新外设已接入", body + "。", d.Id, "Connect");
                 }
                 if (!firstRun && hadPrevious && wasOnline && !d.Online && !d.Hidden && state.DisconnectAlertEnabled && !quiet)
                 {
-                    alertQueue.Enqueue(new string[] { "外设已断开", name + " 已断开连接。" });
+                    EnqueueAlert("外设已断开", name + " 已断开连接。", d.Id, "Disconnect");
                 }
 
                 bool full = d.Online && !d.Hidden && (d.FullOnCharger || (d.Charging && d.Level.HasValue && d.Level.Value >= 100));
@@ -1822,11 +1803,16 @@ namespace PeripheralBattery
                 {
                     if (!fullNotified.Contains(d.Id))
                     {
-                        fullNotified.Add(d.Id);
-                        if (!firstRun && state.FullAlertEnabled && !quiet)
+                        if (firstRun || !state.FullAlertEnabled)
                         {
-                            alertQueue.Enqueue(new string[] { "外设已充满", name + " 已充满电。" });
+                            fullNotified.Add(d.Id);
                         }
+                        else if (!quiet)
+                        {
+                            fullNotified.Add(d.Id);
+                            EnqueueAlert("外设已充满", name + " 已充满电。", d.Id, "Full");
+                        }
+                        // 勿扰期间不标记 fullNotified，留在待补发状态，勿扰结束后仍满电时再提醒
                     }
                 }
                 else if (!d.Online || !d.Level.HasValue || d.Level.Value < 95)
@@ -1842,13 +1828,23 @@ namespace PeripheralBattery
         {
             alertTimer.Stop();
             if (disposed || alertQueue == null || alertQueue.Count == 0) return;
-            string[] alert = alertQueue.Dequeue();
+            AlertItem alert = null;
+            DateTime now = DateTime.UtcNow;
+            while (alertQueue.Count > 0)
+            {
+                AlertItem candidate = alertQueue.Dequeue();
+                if (candidate == null) continue;
+                if ((now - candidate.CreatedUtc).TotalSeconds > AlertRules.QueueExpirySeconds) continue;
+                alert = candidate;
+                break;
+            }
+            if (alert == null) return;
             if (activeToast != null)
             {
                 try { activeToast.Close(); } catch { }
                 activeToast = null;
             }
-            LowBatteryToast toast = new LowBatteryToast(alert[0], alert[1]);
+            LowBatteryToast toast = new LowBatteryToast(alert.Title, alert.Body);
             activeToast = toast;
             try
             {
@@ -2066,6 +2062,7 @@ namespace PeripheralBattery
         }
 
         private const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+        private const string StartupApprovedKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
         private const string RunValue = "DeviceBatteryTray";
 
         private bool TryPromoteTrayIcon()
@@ -2097,7 +2094,7 @@ namespace PeripheralBattery
             return false;
         }
 
-        private bool IsAutoStart()
+        private bool RunEntryPointsToCurrentExe()
         {
             try
             {
@@ -2112,6 +2109,27 @@ namespace PeripheralBattery
             catch { return false; }
         }
 
+        private bool IsAutoStartDisabledBySystem()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupApprovedKey, false))
+                {
+                    if (key == null) return false;
+                    byte[] data = key.GetValue(RunValue) as byte[];
+                    if (data == null || data.Length == 0) return false;
+                    byte state = data[0];
+                    return state == 0x03 || state == 0x07;
+                }
+            }
+            catch { return false; }
+        }
+
+        private bool IsAutoStart()
+        {
+            return RunEntryPointsToCurrentExe() && !IsAutoStartDisabledBySystem();
+        }
+
         private void SetAutoStart(bool enable)
         {
             try
@@ -2120,6 +2138,10 @@ namespace PeripheralBattery
                 {
                     if (enable) key.SetValue(RunValue, "\"" + Application.ExecutablePath + "\" --background");
                     else key.DeleteValue(RunValue, false);
+                }
+                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(StartupApprovedKey, true))
+                {
+                    if (approved != null) approved.DeleteValue(RunValue, false);
                 }
             }
             catch (Exception ex)

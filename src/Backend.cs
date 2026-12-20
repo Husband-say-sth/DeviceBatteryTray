@@ -28,7 +28,7 @@ namespace PeripheralBattery
                 return result;
             }
 
-            string dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+            string dataRoot = StateStore.Folder;
             string tempDir = Path.Combine(dataRoot, "temp");
             string localAppData = Path.Combine(dataRoot, "localappdata");
             Directory.CreateDirectory(tempDir);
@@ -77,7 +77,27 @@ namespace PeripheralBattery
             finally
             {
                 try { if (File.Exists(dumpFile)) File.Delete(dumpFile); } catch { }
+                RotateBackendLog(Path.Combine(localAppData, "BatteryTray", "log.txt"));
             }
+        }
+
+        private static void RotateBackendLog(string logPath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(logPath) || !File.Exists(logPath)) return;
+                FileInfo info = new FileInfo(logPath);
+                if (info.Length < 1024 * 1024) return;
+                string old = Path.Combine(info.DirectoryName, "log.old.txt");
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(logPath, old);
+            }
+            catch { }
+        }
+
+        public static void CleanupStaleTemp()
+        {
+            DataPaths.CleanupStaleDumpFiles(Path.Combine(StateStore.Folder, "temp"));
         }
 
         private static readonly HashSet<string> SupportedControllerIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -597,6 +617,8 @@ namespace PeripheralBattery
 
         private static readonly object BatteryHealthLock = new object();
         private static bool batteryHealthLoaded;
+        private static DateTime batteryHealthLoadedLocal = DateTime.MinValue;
+        private static bool? batteryHealthLastOnAc;
         private static int batteryDesignedCapacity;
         private static int batteryFullCapacity;
         private static int batteryCycleCount = -1;
@@ -616,12 +638,19 @@ namespace PeripheralBattery
             return "";
         }
 
-        private static void EnsureBatteryHealthLoaded()
+        private static void EnsureBatteryHealthLoaded(bool force, bool onAc)
         {
             lock (BatteryHealthLock)
             {
-                if (batteryHealthLoaded) return;
+                if (batteryHealthLoaded && !force)
+                {
+                    bool dayChanged = batteryHealthLoadedLocal.Date != DateTime.Now.Date;
+                    bool acChanged = batteryHealthLastOnAc.HasValue && batteryHealthLastOnAc.Value != onAc;
+                    if (!dayChanged && !acChanged) return;
+                }
                 batteryHealthLoaded = true;
+                batteryHealthLoadedLocal = DateTime.Now;
+                batteryHealthLastOnAc = onAc;
                 string tempPath = Path.Combine(Path.GetTempPath(), "DeviceBatteryTray_battery_" + Process.GetCurrentProcess().Id + ".xml");
                 try
                 {
@@ -660,7 +689,7 @@ namespace PeripheralBattery
                             int designed, full, cyc;
                             if (int.TryParse(XmlChildText(node, "DesignCapacity"), out designed) && designed > 0) designedSum += designed;
                             if (int.TryParse(XmlChildText(node, "FullChargeCapacity"), out full) && full > 0) fullSum += full;
-                            if (int.TryParse(XmlChildText(node, "CycleCount"), out cyc) && cyc > cycles) cycles = cyc;
+                            if (int.TryParse(XmlChildText(node, "CycleCount"), out cyc) && cyc > 0 && cyc > cycles) cycles = cyc;
                             if (firstId.Length == 0) firstId = XmlChildText(node, "Id");
                         }
                     }
@@ -680,23 +709,33 @@ namespace PeripheralBattery
             }
         }
 
+        public static void RefreshBatteryHealth()
+        {
+            SYSTEM_POWER_STATUS s;
+            bool onAc = GetSystemPowerStatus(out s) && s.ACLineStatus == 1;
+            EnsureBatteryHealthLoaded(true, onAc);
+        }
+
         public static LaptopInfo ReadLaptop(string model)
         {
             LaptopInfo info = new LaptopInfo();
             info.Model = model ?? "";
-            EnsureBatteryHealthLoaded();
+            SYSTEM_POWER_STATUS s;
+            bool hasStatus = GetSystemPowerStatus(out s);
+            bool onAc = hasStatus && s.ACLineStatus == 1;
+            EnsureBatteryHealthLoaded(false, onAc);
             info.DesignedCapacity = batteryDesignedCapacity;
             info.FullChargeCapacity = batteryFullCapacity;
-            info.CycleCount = batteryCycleCount;
+            info.CycleCount = batteryCycleCount > 0 ? batteryCycleCount : -1;
             info.BatteryId = batteryHealthId ?? "";
             if (info.DesignedCapacity > 0 && info.FullChargeCapacity > 0)
             {
                 info.HealthAvailable = true;
                 info.HealthPercent = (int)Math.Round(info.FullChargeCapacity * 100.0 / info.DesignedCapacity);
                 if (info.HealthPercent < 0) info.HealthPercent = 0;
+                if (info.HealthPercent > 100) info.HealthPercent = 100;
             }
-            SYSTEM_POWER_STATUS s;
-            if (!GetSystemPowerStatus(out s))
+            if (!hasStatus)
             {
                 return info;
             }
@@ -734,15 +773,112 @@ namespace PeripheralBattery
 
     internal static class StateStore
     {
-        public static readonly string Folder = Path.Combine(
-            AppDomain.CurrentDomain.BaseDirectory, "data");
-        public static readonly string StatePath = Path.Combine(Folder, "devices.json");
-        public static readonly string LogPath = Path.Combine(Folder, "app.log");
+        private static string folder = DataPaths.DefaultDataFolder;
+        private static bool customFolder;
+        private static string logLevel = "Info";
+        private static string pendingNotice = "";
+
+        public static string Folder
+        {
+            get { return folder; }
+        }
+
+        public static string StatePath
+        {
+            get { return Path.Combine(folder, "devices.json"); }
+        }
+
+        public static string LogPath
+        {
+            get { return Path.Combine(folder, "app.log"); }
+        }
+
         public static string ProcessRole = "app";
         private static readonly object LogLock = new object();
 
         private static readonly JavaScriptSerializer Serializer = CreateSerializer();
         private static string lastSavedText;
+
+        public static void ConfigureDataRoot(string dataFolder)
+        {
+            if (string.IsNullOrEmpty(dataFolder)) return;
+            folder = dataFolder;
+            customFolder = true;
+            lastSavedText = null;
+            try { Directory.CreateDirectory(folder); } catch { }
+        }
+
+        public static void InitializeStorage()
+        {
+            if (customFolder)
+            {
+                try { Directory.CreateDirectory(folder); } catch { }
+                return;
+            }
+            try
+            {
+                string newFolder = DataPaths.DefaultDataFolder;
+                string oldFolder = DataPaths.LegacyDataFolder;
+                bool oldDevicesExists = File.Exists(Path.Combine(oldFolder, "devices.json"));
+                bool newDevicesExists = File.Exists(Path.Combine(newFolder, "devices.json"));
+                if (!newDevicesExists && oldDevicesExists)
+                {
+                    string error;
+                    if (DataPaths.TryMigrateLegacy(oldFolder, newFolder, out error))
+                    {
+                        folder = newFolder;
+                    }
+                    else
+                    {
+                        folder = oldFolder;
+                        LogError("data migration failed, fallback to legacy folder: " + error);
+                    }
+                }
+                else
+                {
+                    folder = newFolder;
+                }
+                Directory.CreateDirectory(folder);
+                RefreshLogLevelFromDisk();
+            }
+            catch (Exception ex)
+            {
+                try { folder = DataPaths.LegacyDataFolder; } catch { }
+                LogError("storage init failed: " + ex.Message);
+            }
+        }
+
+        public static void RefreshLogLevelFromDisk()
+        {
+            try
+            {
+                if (!File.Exists(StatePath)) return;
+                Dictionary<string, object> root = Serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(StatePath, Encoding.UTF8));
+                if (root == null || !root.ContainsKey("LogLevel") || root["LogLevel"] == null) return;
+                SetLogLevel(Convert.ToString(root["LogLevel"]));
+            }
+            catch { }
+        }
+
+        public static void SetLogLevel(string level)
+        {
+            string value = (level ?? "").Trim();
+            if (string.Equals(value, "Debug", StringComparison.OrdinalIgnoreCase)) logLevel = "Debug";
+            else if (string.Equals(value, "Error", StringComparison.OrdinalIgnoreCase)) logLevel = "Error";
+            else logLevel = "Info";
+        }
+
+        public static string GetLogLevel()
+        {
+            return logLevel;
+        }
+
+        public static string ConsumeNotice()
+        {
+            string notice = pendingNotice;
+            pendingNotice = "";
+            return notice;
+        }
 
         private static JavaScriptSerializer CreateSerializer()
         {
@@ -755,22 +891,84 @@ namespace PeripheralBattery
         {
             try
             {
-                if (!File.Exists(StatePath)) return new AppState();
-                string text = File.ReadAllText(StatePath, Encoding.UTF8);
-                AppState state = Serializer.Deserialize<AppState>(text);
-                if (state == null) state = new AppState();
-                if (state.Devices == null) state.Devices = new List<DeviceRecord>();
-                foreach (DeviceRecord d in state.Devices)
+                string path = StatePath;
+                if (!File.Exists(path))
                 {
-                    if (d == null) continue;
-                    d.Online = false;
+                    AppState fresh = new AppState();
+                    List<string> freshNotes;
+                    StateMigrations.Migrate(fresh, out freshNotes);
+                    SetLogLevel(fresh.LogLevel);
+                    return fresh;
                 }
+                AppState state = null;
+                bool parsed = false;
+                bool shouldPersist = false;
+                try
+                {
+                    string text = File.ReadAllText(path, Encoding.UTF8);
+                    state = Serializer.Deserialize<AppState>(text);
+                    if (state != null) parsed = true;
+                }
+                catch (Exception ex)
+                {
+                    LogError("load state failed: " + ex.Message);
+                }
+                if (!parsed)
+                {
+                    string corrupt = Path.Combine(Folder, "devices.corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
+                    try
+                    {
+                        if (File.Exists(path)) File.Move(path, corrupt);
+                    }
+                    catch
+                    {
+                        try { if (File.Exists(path)) File.Copy(path, corrupt, true); } catch { }
+                    }
+                    string backupPath = path + ".bak";
+                    if (File.Exists(backupPath))
+                    {
+                        try
+                        {
+                            AppState recovered = Serializer.Deserialize<AppState>(File.ReadAllText(backupPath, Encoding.UTF8));
+                            if (recovered != null)
+                            {
+                                state = recovered;
+                                parsed = true;
+                                pendingNotice = "配置文件已损坏，已从上次备份恢复。";
+                                shouldPersist = true;
+                                LogError("state recovered from backup, corrupt file saved as " + Path.GetFileName(corrupt));
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            LogError("state backup recovery failed: " + ex.Message);
+                        }
+                    }
+                    if (!parsed)
+                    {
+                        state = new AppState();
+                        pendingNotice = "配置文件已损坏且没有可用备份，已重置为默认设置。";
+                        shouldPersist = true;
+                        LogError("state reset after corrupt file, original saved as " + Path.GetFileName(corrupt));
+                    }
+                }
+                int oldSchema = state.SchemaVersion;
+                bool needsFeatureMigration = state.FeaturesVersion < 3;
+                List<string> notes;
+                StateMigrations.Migrate(state, out notes);
+                if (notes.Count > 0) Log("migration: " + string.Join("; ", notes.ToArray()));
+                SetLogLevel(state.LogLevel);
+                if (File.Exists(path) && (shouldPersist || oldSchema < StateMigrations.Current || needsFeatureMigration))
+                    Save(state, true);
                 return state;
             }
             catch (Exception ex)
             {
-                Log("load state failed: " + ex.Message);
-                return new AppState();
+                LogError("load state failed: " + ex.Message);
+                AppState fallback = new AppState();
+                List<string> notes;
+                StateMigrations.Migrate(fallback, out notes);
+                return fallback;
             }
         }
 
@@ -792,23 +990,12 @@ namespace PeripheralBattery
                 string text = Serializer.Serialize(state);
                 if (!force && string.Equals(text, lastSavedText, StringComparison.Ordinal) && File.Exists(StatePath))
                     return;
-                string temp = StatePath + ".tmp";
-                File.WriteAllText(temp, text, new UTF8Encoding(false));
-                try
-                {
-                    if (File.Exists(StatePath)) File.Replace(temp, StatePath, null);
-                    else File.Move(temp, StatePath);
-                }
-                catch
-                {
-                    try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
-                    File.Move(temp, StatePath);
-                }
+                AtomicFile.WriteAllText(StatePath, text);
                 lastSavedText = text;
             }
             catch (Exception ex)
             {
-                Log("save state failed: " + ex.Message);
+                LogError("save state failed: " + ex.Message);
             }
         }
 
@@ -824,7 +1011,7 @@ namespace PeripheralBattery
                 }
                 string dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(path, SerializeState(state), new UTF8Encoding(false));
+                AtomicFile.WriteAllText(path, SerializeState(state));
                 return true;
             }
             catch (Exception ex)
@@ -858,6 +1045,17 @@ namespace PeripheralBattery
                     error = "配置文件中缺少设置项";
                     return false;
                 }
+                int schemaVersion = 0;
+                if (root.ContainsKey("SchemaVersion") && root["SchemaVersion"] != null)
+                {
+                    int parsedSchema;
+                    if (int.TryParse(Convert.ToString(root["SchemaVersion"]), out parsedSchema)) schemaVersion = parsedSchema;
+                }
+                if (schemaVersion > StateMigrations.Current)
+                {
+                    error = "备份来自更新版本，当前程序无法导入";
+                    return false;
+                }
                 object devicesObj = root["Devices"];
                 if (!(devicesObj is System.Collections.IList))
                 {
@@ -870,7 +1068,8 @@ namespace PeripheralBattery
                     error = "配置文件内容为空";
                     return false;
                 }
-                NormalizeBackup(loaded);
+                List<string> notes;
+                StateMigrations.Migrate(loaded, out notes);
                 backup = loaded;
                 return true;
             }
@@ -882,63 +1081,54 @@ namespace PeripheralBattery
             }
         }
 
-        private static void NormalizeBackup(AppState state)
+        public static void Log(string message)
         {
-            if (state.Devices == null) state.Devices = new List<DeviceRecord>();
-            List<DeviceRecord> validDevices = new List<DeviceRecord>();
-            foreach (DeviceRecord d in state.Devices)
-            {
-                if (d == null) continue;
-                d.Id = (d.Id ?? "").Trim();
-                if (d.Id.Length == 0) continue;
-                if (d.Name == null) d.Name = "";
-                if (d.ChineseName == null) d.ChineseName = "";
-                if (d.CustomName == null) d.CustomName = "";
-                if (string.IsNullOrEmpty(d.Kind)) d.Kind = "Other";
-                if (d.Via == null) d.Via = "";
-                if (d.Detail == null) d.Detail = "";
-                if (d.LastSeen == null) d.LastSeen = "";
-                if (d.LastConnected == null) d.LastConnected = "";
-                d.Online = false;
-                d.Charging = false;
-                d.FullOnCharger = false;
-                if (d.LowBatteryThreshold.HasValue &&
-                    (d.LowBatteryThreshold.Value < AlertSettings.MinThreshold || d.LowBatteryThreshold.Value > AlertSettings.MaxThreshold))
-                    d.LowBatteryThreshold = null;
-                validDevices.Add(d);
-            }
-            state.Devices = validDevices;
-
-            if (state.PollSeconds < 1 || state.PollSeconds > 86400) state.PollSeconds = 60;
-            if (state.BackgroundPollSeconds < 1 || state.BackgroundPollSeconds > 86400)
-                state.BackgroundPollSeconds = 600;
-            if (!string.Equals(state.Theme, "light", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(state.Theme, "system", StringComparison.OrdinalIgnoreCase))
-                state.Theme = "dark";
-            else
-                state.Theme = state.Theme.ToLowerInvariant();
-            if (!string.Equals(state.NameLanguage, "en", StringComparison.OrdinalIgnoreCase)) state.NameLanguage = "zh";
-            if (state.LowBatteryThreshold < AlertSettings.MinThreshold || state.LowBatteryThreshold > AlertSettings.MaxThreshold)
-                state.LowBatteryThreshold = AlertSettings.Default;
-            if (state.QuietStartHour < 0 || state.QuietStartHour > 23) state.QuietStartHour = 23;
-            if (state.QuietEndHour < 0 || state.QuietEndHour > 23) state.QuietEndHour = 7;
-            if (state.FloatBarOpacity < 0.5 || state.FloatBarOpacity > 1.0) state.FloatBarOpacity = 1.0;
-            if (state.FloatBarDeviceIds == null) state.FloatBarDeviceIds = new List<string>();
-            if (state.FeaturesVersion < 3) state.FeaturesVersion = 3;
+            WriteLog("Info", message);
         }
 
-        public static void Log(string message)
+        public static void LogError(string message)
+        {
+            WriteLog("Error", message);
+        }
+
+        public static void LogDebug(string message)
+        {
+            WriteLog("Debug", message);
+        }
+
+        private static void WriteLog(string level, string message)
         {
             try
             {
+                if (string.Equals(level, "Debug", StringComparison.OrdinalIgnoreCase) && !string.Equals(logLevel, "Debug", StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(level, "Info", StringComparison.OrdinalIgnoreCase) && string.Equals(logLevel, "Error", StringComparison.OrdinalIgnoreCase)) return;
                 Directory.CreateDirectory(Folder);
                 string role = string.IsNullOrEmpty(ProcessRole) ? "app" : ProcessRole;
                 string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") +
-                    " [" + role + ":" + Process.GetCurrentProcess().Id + "]  " + message + Environment.NewLine;
+                    " [" + role + ":" + Process.GetCurrentProcess().Id + "][" + level + "]  " + message + Environment.NewLine;
                 lock (LogLock)
                 {
+                    RotateLogIfNeeded();
                     File.AppendAllText(LogPath, line, Encoding.UTF8);
                 }
+            }
+            catch { }
+        }
+
+        private static void RotateLogIfNeeded()
+        {
+            try
+            {
+                if (!File.Exists(LogPath)) return;
+                FileInfo info = new FileInfo(LogPath);
+                if (info.Length < 1024 * 1024) return;
+                string third = LogPath + ".3";
+                string second = LogPath + ".2";
+                string first = LogPath + ".1";
+                if (File.Exists(third)) File.Delete(third);
+                if (File.Exists(second)) File.Move(second, third);
+                if (File.Exists(first)) File.Move(first, second);
+                File.Move(LogPath, first);
             }
             catch { }
         }

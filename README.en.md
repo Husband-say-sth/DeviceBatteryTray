@@ -5,7 +5,7 @@
 A lightweight Windows system-tray monitor for your laptop battery and wireless peripherals — mice, keyboards, controllers, headsets, phones and more.
 
 ![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?logo=windows)
-![Version 1.0.2](https://img.shields.io/badge/version-1.0.2-blue)
+![Version 1.0.3](https://img.shields.io/badge/version-1.0.3-blue)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
 
@@ -15,8 +15,8 @@ A lightweight Windows system-tray monitor for your laptop battery and wireless p
 
 Grab the latest release from [Releases](../../releases/latest):
 
-- **Installer (recommended)**: `DeviceBatteryTray_Setup_1.0.2.exe` — choose install folder, desktop shortcut and auto-start; includes an uninstaller.
-- **Portable**: `DeviceBatteryTray-1.0.2-win-x64.zip` — extract and run `DeviceBatteryTray.exe`.
+- **Installer (recommended)**: `DeviceBatteryTray_Setup_1.0.3.exe` — choose install folder, desktop shortcut and auto-start; includes an uninstaller.
+- **Portable**: `DeviceBatteryTray-1.0.3-win-x64.zip` — extract and run `DeviceBatteryTray.exe`.
 - **Checksums**: `SHA256SUMS.txt` — verify with `certutil -hashfile <file> SHA256`.
 
 > The binaries are not code-signed yet, so Windows SmartScreen may show "Unknown publisher". Verify the file came from this repository's Releases, then choose **More info → Run anyway**.
@@ -55,8 +55,8 @@ Grab the latest release from [Releases](../../releases/latest):
 
 ## Install and use
 
-1. Download `DeviceBatteryTray_Setup_1.0.2.exe` from [Releases](../../releases/latest) and follow the wizard.
-2. Or extract `DeviceBatteryTray-1.0.2-win-x64.zip` and run `DeviceBatteryTray.exe` directly (`BatteryTray.exe` must stay in the same folder).
+1. Download `DeviceBatteryTray_Setup_1.0.3.exe` from [Releases](../../releases/latest) and follow the wizard.
+2. Or extract `DeviceBatteryTray-1.0.3-win-x64.zip` and run `DeviceBatteryTray.exe` directly (`BatteryTray.exe` must stay in the same folder).
 3. Left-click the tray icon to toggle the panel; clicking anywhere outside the panel hides it. Right-click for refresh, device battery shortcut, alerts, floating bar, settings and exit.
 4. Drag device rows to reorder; right-click a device to rename, pin, hide, set a per-device threshold or open battery history.
 
@@ -78,7 +78,7 @@ Requires Windows 10/11 x64, .NET Framework 4.8 `csc.exe`, and optionally Inno Se
 ```powershell
 .\build.ps1
 .\installer\build-installer.ps1
-.\scripts\package-release.ps1 -Version 1.0.2
+.\scripts\package-release.ps1
 ```
 
 ## Privacy
