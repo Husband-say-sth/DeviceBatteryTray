@@ -402,7 +402,6 @@ namespace PeripheralBattery
         private readonly ModernMenuItem themeSystemItem;
         private readonly ModernMenuItem themeEntryItem;
         private readonly ModernMenuItem batteryEntryItem;
-        private readonly ModernMenuItem displayEntryItem;
         private readonly ModernMenuItem settingsEntryItem;
         private readonly ModernMenuItem deviceBatteryEntry;
         private readonly ModernMenuItem backupExportItem;
@@ -542,7 +541,7 @@ namespace PeripheralBattery
             backupExportItem.Click = delegate { ExportConfigBackup(); };
             backupImportItem = new ModernMenuItem("导入配置备份…", ModernIcon.Import, ModernAccent.Blue);
             backupImportItem.Click = delegate { ImportConfigBackup(); };
-            floatBarItem = new ModernMenuItem("桌面悬浮电量条", ModernIcon.FloatBar, ModernAccent.Purple);
+            floatBarItem = new ModernMenuItem("桌面悬浮条", ModernIcon.FloatBar, ModernAccent.Purple);
             floatBarItem.Click = delegate { SetFloatBarVisible(!state.FloatBarVisible, true); };
 
             themeDarkItem = new ModernMenuItem("深色", ModernIcon.Moon, ModernAccent.Slate);
@@ -563,20 +562,15 @@ namespace PeripheralBattery
             batteryEntryItem.Children.Add(alertSettingsItem);
             batteryEntryItem.Children.Add(batteryHealthItem);
 
-            displayEntryItem = new ModernMenuItem("悬浮条与设备", ModernIcon.FloatBar, ModernAccent.Purple);
-            displayEntryItem.Children = new List<ModernMenuItem>();
-            displayEntryItem.Children.Add(floatBarItem);
-            displayEntryItem.Children.Add(ModernMenuItem.Separator());
-            displayEntryItem.Children.Add(refreshNamesItem);
-            displayEntryItem.Children.Add(ModernMenuItem.Separator());
-            displayEntryItem.Children.Add(restoreHiddenItem);
-
             settingsEntryItem = new ModernMenuItem("程序设置", ModernIcon.Sliders, ModernAccent.Blue);
             settingsEntryItem.Children = new List<ModernMenuItem>();
             settingsEntryItem.Children.Add(intervalItem);
             settingsEntryItem.Children.Add(themeEntryItem);
             settingsEntryItem.Children.Add(nameLanguageItem);
             settingsEntryItem.Children.Add(autoStartItem);
+            settingsEntryItem.Children.Add(ModernMenuItem.Separator());
+            settingsEntryItem.Children.Add(refreshNamesItem);
+            settingsEntryItem.Children.Add(restoreHiddenItem);
             settingsEntryItem.Children.Add(ModernMenuItem.Separator());
             settingsEntryItem.Children.Add(backupExportItem);
             settingsEntryItem.Children.Add(backupImportItem);
@@ -595,7 +589,7 @@ namespace PeripheralBattery
             rootItems.Add(ModernMenuItem.Separator());
             rootItems.Add(deviceBatteryEntry);
             rootItems.Add(batteryEntryItem);
-            rootItems.Add(displayEntryItem);
+            rootItems.Add(floatBarItem);
             rootItems.Add(settingsEntryItem);
             rootItems.Add(ModernMenuItem.Separator());
             rootItems.Add(exitItem);
@@ -773,7 +767,6 @@ namespace PeripheralBattery
             if (themeEntryItem != null) themeEntryItem.Hint = themeLabel;
             if (deviceBatteryEntry != null) deviceBatteryEntry.Hint = nextDevices;
             if (batteryEntryItem != null) batteryEntryItem.Hint = "阈值 " + state.LowBatteryThreshold + "%";
-            if (displayEntryItem != null) displayEntryItem.Hint = state.FloatBarVisible ? "悬浮条开" : "悬浮条关";
             if (settingsEntryItem != null) settingsEntryItem.Hint = themeLabel;
         }
 
