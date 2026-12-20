@@ -19,7 +19,7 @@
 
 ```powershell
 .\installer\build-installer.ps1
-.\scripts\package-release.ps1 -Version 1.0.0
+.\scripts\package-release.ps1 -Version 1.0.1
 ```
 
 ## 代码结构

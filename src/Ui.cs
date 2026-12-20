@@ -2554,11 +2554,21 @@ namespace PeripheralBattery
             }
         }
 
+        protected virtual bool FixWindowSize
+        {
+            get { return true; }
+        }
+
         protected override void WndProc(ref Message m)
         {
             int msg = m.Msg;
             if (msg == WM_GETMINMAXINFO)
             {
+                if (!FixWindowSize)
+                {
+                    DefWndProc(ref m);
+                    return;
+                }
                 HandleGetMinMaxInfo(ref m);
                 return;
             }
@@ -5515,6 +5525,11 @@ namespace PeripheralBattery
 
     internal sealed class HistoryDialog : SafeForm
     {
+        protected override bool FixWindowSize
+        {
+            get { return false; }
+        }
+
         private sealed class ChartPanel : Control
         {
             private readonly List<BatterySample> samples;
@@ -5647,8 +5662,14 @@ namespace PeripheralBattery
         private readonly DeviceRecord record;
         private readonly List<BatterySample> samples;
         private readonly ChartPanel chart;
+        private readonly Label titleLabel;
+        private readonly Label subLabel;
+        private readonly Label summaryLabel;
+        private readonly Label estimateLabel;
+        private readonly Label hint;
         private readonly Button range24;
         private readonly Button range7d;
+        private readonly Button closeButton;
         private int rangeHours;
 
         public HistoryDialog(DeviceRecord record, List<BatterySample> samples)
@@ -5667,7 +5688,7 @@ namespace PeripheralBattery
             Text = "电量历史与续航";
             ClientSize = new Size(UiTheme.S(500), UiTheme.S(478));
 
-            Label titleLabel = new Label();
+            titleLabel = new Label();
             titleLabel.Text = "电量历史与续航";
             titleLabel.Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
             titleLabel.ForeColor = UiTheme.Text;
@@ -5678,7 +5699,7 @@ namespace PeripheralBattery
             titleLabel.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(titleLabel);
 
-            Label subLabel = new Label();
+            subLabel = new Label();
             subLabel.Text = record == null ? "" : UiTheme.DisplayName(record);
             subLabel.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular);
             subLabel.ForeColor = UiTheme.Muted;
@@ -5695,18 +5716,19 @@ namespace PeripheralBattery
             else currentText += "未知";
             if (record != null && record.Charging) currentText += " · 充电中";
             else if (record != null && !record.Online) currentText += " · 设备未连接";
-            Label summaryLabel = new Label();
+            summaryLabel = new Label();
             summaryLabel.Text = currentText;
             summaryLabel.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
             summaryLabel.ForeColor = UiTheme.Text;
             summaryLabel.BackColor = UiTheme.Card;
             summaryLabel.AutoSize = false;
+            summaryLabel.AutoEllipsis = true;
             summaryLabel.Location = new Point(UiTheme.S(20), UiTheme.S(68));
             summaryLabel.Size = new Size(UiTheme.S(320), UiTheme.S(24));
             summaryLabel.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(summaryLabel);
 
-            Label estimateLabel = new Label();
+            estimateLabel = new Label();
             estimateLabel.Text = BuildEstimate();
             estimateLabel.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular);
             estimateLabel.ForeColor = UiTheme.Accent;
@@ -5748,18 +5770,17 @@ namespace PeripheralBattery
             chart.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular);
             Controls.Add(chart);
 
-            Label hint = new Label();
+            hint = new Label();
             hint.Text = "电量变化或每 5 分钟记录一次，最多保留 7 天；曲线中断表示设备未连接或休眠。";
             hint.Font = new Font("Microsoft YaHei UI", 8f, FontStyle.Regular);
             hint.ForeColor = UiTheme.Muted;
             hint.BackColor = UiTheme.Card;
             hint.AutoSize = false;
-            hint.Location = new Point(UiTheme.S(20), UiTheme.S(384));
-            hint.Size = new Size(UiTheme.S(460), UiTheme.S(20));
+            hint.AutoEllipsis = false;
             hint.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(hint);
 
-            Button closeButton = new Button();
+            closeButton = new Button();
             closeButton.Text = "关闭";
             closeButton.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
             closeButton.DialogResult = DialogResult.Cancel;
@@ -5774,6 +5795,95 @@ namespace PeripheralBattery
             CancelButton = closeButton;
             Resize += delegate { ApplyRegion(); };
             ApplyRegion();
+            ApplyResponsiveLayout();
+        }
+
+        private static Size ComputeResponsiveClientSize(Rectangle workingArea, int ownerWidth)
+        {
+            int margin = UiTheme.S(16);
+            int availW = Math.Max(1, workingArea.Width - margin);
+            int availH = Math.Max(1, workingArea.Height - margin);
+            int w = Math.Min(UiTheme.S(500), availW);
+            int minW = Math.Min(UiTheme.S(300), availW);
+            if (ownerWidth > 0)
+            {
+                w = Math.Min(w, ownerWidth);
+                minW = Math.Min(minW, ownerWidth);
+            }
+            w = Math.Max(minW, w);
+            int h = Math.Min(UiTheme.S(478), availH);
+            h = Math.Max(Math.Min(UiTheme.S(300), availH), h);
+            return new Size(w, h);
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            int w = ClientSize.Width;
+            int h = ClientSize.Height;
+            int pad = UiTheme.S(20);
+            int contentW = Math.Max(1, w - pad * 2);
+
+            titleLabel.Location = new Point(pad, UiTheme.S(14));
+            titleLabel.Size = new Size(contentW, UiTheme.S(28));
+
+            subLabel.Location = new Point(pad, UiTheme.S(42));
+            subLabel.Size = new Size(contentW, UiTheme.S(20));
+
+            int btnW = UiTheme.S(62);
+            int btnH = UiTheme.S(26);
+            int btnGap = UiTheme.S(6);
+            range7d.Size = new Size(btnW, btnH);
+            range24.Size = new Size(btnW, btnH);
+            range7d.Location = new Point(Math.Max(pad, w - pad - btnW), UiTheme.S(68));
+            range24.Location = new Point(Math.Max(pad, range7d.Left - btnGap - btnW), UiTheme.S(68));
+
+            summaryLabel.Location = new Point(pad, UiTheme.S(68));
+            summaryLabel.Size = new Size(Math.Max(UiTheme.S(60), range24.Left - UiTheme.S(10) - pad), UiTheme.S(24));
+
+            estimateLabel.Location = new Point(pad, UiTheme.S(94));
+            estimateLabel.Size = new Size(contentW, UiTheme.S(20));
+
+            int closeW = UiTheme.S(70);
+            int closeH = UiTheme.S(30);
+            int bottomPad = UiTheme.S(24);
+            int closeY = h - bottomPad - closeH;
+            closeButton.Size = new Size(closeW, closeH);
+            closeButton.Location = new Point(w - pad - closeW, closeY);
+
+            Size hintSize = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(contentW, UiTheme.S(200)),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            int hintH = Math.Max(UiTheme.S(20), hintSize.Height + UiTheme.S(2));
+            int hintY = closeY - UiTheme.S(12) - hintH;
+            hint.Location = new Point(pad, hintY);
+            hint.Size = new Size(contentW, hintH);
+
+            int chartTop = UiTheme.S(124);
+            int chartBottom = hintY - UiTheme.S(8);
+            int chartH = Math.Max(1, chartBottom - chartTop);
+            chart.Location = new Point(UiTheme.S(18), chartTop);
+            chart.Size = new Size(Math.Max(1, w - UiTheme.S(36)), chartH);
+        }
+
+        private void FitToOwnerScreen()
+        {
+            Screen screen;
+            try { screen = Owner != null ? Screen.FromControl(Owner) : Screen.PrimaryScreen; }
+            catch { screen = Screen.PrimaryScreen; }
+            Rectangle wa = screen.WorkingArea;
+            int ownerW = Owner != null && Owner.Width > 0 ? Owner.Width : 0;
+            Size target = ComputeResponsiveClientSize(wa, ownerW);
+            if (ClientSize != target) ClientSize = target;
+            ApplyResponsiveLayout();
+            ApplyRegion();
+
+            Point desired;
+            if (Owner != null)
+                desired = new Point(Owner.Left + (Owner.Width - Width) / 2, Owner.Top + (Owner.Height - Height) / 2);
+            else
+                desired = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+            int x = Math.Max(wa.Left, Math.Min(desired.X, wa.Right - Width));
+            int y = Math.Max(wa.Top, Math.Min(desired.Y, wa.Bottom - Height));
+            Location = new Point(x, y);
         }
 
         private void SetRange(int hours)
@@ -5859,16 +5969,16 @@ namespace PeripheralBattery
             }
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            FitToOwnerScreen();
+        }
+
         protected override void OnShown(EventArgs e)
         {
+            FitToOwnerScreen();
             base.OnShown(e);
-            if (Owner != null)
-                Location = new Point(Owner.Left + (Owner.Width - Width) / 2, Owner.Top + (Owner.Height - Height) / 2);
-            else
-            {
-                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-            }
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

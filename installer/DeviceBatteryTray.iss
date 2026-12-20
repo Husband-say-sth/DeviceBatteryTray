@@ -1,5 +1,5 @@
 #define MyAppName "外设电量"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "DeviceBatteryTray"
 #define MyAppExeName "DeviceBatteryTray.exe"
 
@@ -30,7 +30,7 @@ OutputBaseFilename=DeviceBatteryTray_Setup_{#MyAppVersion}
 SetupIconFile=..\src\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} 安装程序
 VersionInfoProductName={#MyAppName}
