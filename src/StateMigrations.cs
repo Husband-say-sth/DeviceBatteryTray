@@ -63,18 +63,13 @@ namespace PeripheralBattery
                     state.Devices.RemoveAt(i);
                     continue;
                 }
-                if (id.IndexOf("VID_413D&PID_2104", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (id.IndexOf("VID_413D&PID_2104", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    id.IndexOf("VID_045E&PID_028E", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    d.Name = "Xbox 360 Wireless Controller (2.4G)";
-                    d.ChineseName = "Xbox 360 无线手柄（2.4G）";
+                    d.Name = "ZD Classic Legend Wireless Controller";
+                    d.ChineseName = "致动经典传奇";
                     d.Kind = "Gamepad";
                     d.Via = "2.4 GHz";
-                }
-                else if (id.IndexOf("VID_045E&PID_028E", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    d.Name = "Xbox 360 Controller for Windows";
-                    d.ChineseName = "Xbox 360 有线手柄";
-                    d.Kind = "Gamepad";
                 }
             }
         }

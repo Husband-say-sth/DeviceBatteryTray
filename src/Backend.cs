@@ -214,7 +214,8 @@ namespace PeripheralBattery
                         bool isDongle = (vid == 0x20BC && (pid == 0x514A || pid == 0x5174)) ||
                                         (vid == 0x3537 && pid == 0x10B9) ||
                                         (vid == 0x37D7 && pid == 0x2814) ||
-                                        (vid == 0x413D && pid == 0x2104);
+                                        (vid == 0x413D && pid == 0x2104) ||
+                                        (vid == 0x045E && pid == 0x028E);
                         r.Via = isDongle ? "2.4 GHz" : "USB";
                         r.Online = true;
                         r.Level = null;
@@ -555,8 +556,8 @@ namespace PeripheralBattery
         {
             if (vid == 0x37D7 && pid == 0x2814) return "Flydigi Vader 5S Pro";
             if (vid == 0x3537 && pid == 0x10B9) return "GameSir G7 Pro";
-            if (vid == 0x413D && pid == 0x2104) return "Xbox 360 Wireless Controller (2.4G)";
-            if (vid == 0x045E && pid == 0x028E) return "Xbox 360 Controller for Windows";
+            if (vid == 0x413D && pid == 0x2104) return "ZD Classic Legend Wireless Controller";
+            if (vid == 0x045E && pid == 0x028E) return "ZD Classic Legend Wireless Controller";
             if (vid == 0x20BC && pid == 0x514A) return "BEITONG 鲲鹏50 (514A)";
             if (vid == 0x20BC && pid == 0x5174) return "BEITONG 鲲鹏70 (5174)";
             if (vid == 0x20BC && (pid == 0x514A || pid == 0x5174))

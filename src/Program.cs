@@ -447,7 +447,7 @@ namespace PeripheralBattery
             UiTheme.ShowChinese = !string.Equals(state.NameLanguage, "en", StringComparison.OrdinalIgnoreCase);
             if (state.NameResolverVersion < NameResolver.Version)
             {
-                if (state.NameResolverVersion < 4) StateMigrations.NormalizeLegacyControllerRecords(state);
+                if (state.NameResolverVersion < 5) StateMigrations.NormalizeLegacyControllerRecords(state);
                 foreach (DeviceRecord upgradeDevice in state.Devices)
                 {
                     if (upgradeDevice == null || string.IsNullOrEmpty(upgradeDevice.Name)) continue;

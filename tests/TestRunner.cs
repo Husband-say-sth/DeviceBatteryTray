@@ -280,12 +280,9 @@ namespace PeripheralBattery
         [Test]
         private static void TestXboxReceiverNamesAndCleanup()
         {
-            AssertEqual("Xbox 360 无线手柄（2.4G）",
-                NameResolver.ResolveOffline("Xbox 360 Wireless Controller (2.4G)"),
-                "2.4G 360 receiver Chinese name");
-            AssertEqual("Xbox 360 有线手柄",
-                NameResolver.ResolveOffline("Xbox 360 Controller for Windows"),
-                "wired 360 controller Chinese name");
+            AssertEqual("致动经典传奇",
+                NameResolver.ResolveOffline("ZD Classic Legend Wireless Controller"),
+                "ZD Classic Legend Chinese name");
             AppState state = new AppState();
             DeviceRecord fakeKeyboard = new DeviceRecord();
             fakeKeyboard.Id = "hid:413D:2104:forwindows";
@@ -301,11 +298,12 @@ namespace PeripheralBattery
             state.Devices.Add(wired);
             StateMigrations.NormalizeLegacyControllerRecords(state);
             AssertEqual(2, state.Devices.Count, "fake HID keyboard removed");
-            AssertEqual("Xbox 360 Wireless Controller (2.4G)", state.Devices[0].Name, "receiver English name");
-            AssertEqual("Xbox 360 无线手柄（2.4G）", state.Devices[0].ChineseName, "receiver Chinese name");
+            AssertEqual("ZD Classic Legend Wireless Controller", state.Devices[0].Name, "receiver English name");
+            AssertEqual("致动经典传奇", state.Devices[0].ChineseName, "receiver Chinese name");
             AssertEqual("2.4 GHz", state.Devices[0].Via, "receiver transport");
-            AssertEqual("Xbox 360 Controller for Windows", state.Devices[1].Name, "wired controller English name");
-            AssertEqual("Xbox 360 有线手柄", state.Devices[1].ChineseName, "wired controller Chinese name");
+            AssertEqual("ZD Classic Legend Wireless Controller", state.Devices[1].Name, "dock English name");
+            AssertEqual("致动经典传奇", state.Devices[1].ChineseName, "dock Chinese name");
+            AssertEqual("2.4 GHz", state.Devices[1].Via, "dock transport");
         }
 
         private static int Main()
