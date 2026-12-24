@@ -50,6 +50,35 @@ namespace PeripheralBattery
             if (upgradedFeatures) notes.Add("features -> 3");
         }
 
+        public static void NormalizeLegacyControllerRecords(AppState state)
+        {
+            if (state == null || state.Devices == null) return;
+            for (int i = state.Devices.Count - 1; i >= 0; i--)
+            {
+                DeviceRecord d = state.Devices[i];
+                if (d == null) continue;
+                string id = d.Id ?? "";
+                if (id.StartsWith("hid:413D:2104:", StringComparison.OrdinalIgnoreCase))
+                {
+                    state.Devices.RemoveAt(i);
+                    continue;
+                }
+                if (id.IndexOf("VID_413D&PID_2104", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    d.Name = "Xbox 360 Wireless Controller (2.4G)";
+                    d.ChineseName = "Xbox 360 无线手柄（2.4G）";
+                    d.Kind = "Gamepad";
+                    d.Via = "2.4 GHz";
+                }
+                else if (id.IndexOf("VID_045E&PID_028E", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    d.Name = "Xbox 360 Controller for Windows";
+                    d.ChineseName = "Xbox 360 有线手柄";
+                    d.Kind = "Gamepad";
+                }
+            }
+        }
+
         public static void Normalize(AppState state)
         {
             if (state == null) return;

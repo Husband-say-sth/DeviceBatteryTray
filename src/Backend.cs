@@ -213,7 +213,8 @@ namespace PeripheralBattery
                         r.Kind = "Gamepad";
                         bool isDongle = (vid == 0x20BC && (pid == 0x514A || pid == 0x5174)) ||
                                         (vid == 0x3537 && pid == 0x10B9) ||
-                                        (vid == 0x37D7 && pid == 0x2814);
+                                        (vid == 0x37D7 && pid == 0x2814) ||
+                                        (vid == 0x413D && pid == 0x2104);
                         r.Via = isDongle ? "2.4 GHz" : "USB";
                         r.Online = true;
                         r.Level = null;
@@ -440,6 +441,8 @@ namespace PeripheralBattery
             {
                 foreach (HidDeviceInfo d in HidNative.Enumerate())
                 {
+                    if (d.VendorId == 0x413D && (d.ProductId == 0x2104 || d.ProductId == 0x2106)) continue;
+                    if (d.VendorId == 0x045E && d.ProductId == 0x028E) continue;
                     string name = (d.ProductName ?? "").Trim();
                     if (name.Length == 0 || IsGenericHidName(name)) continue;
                     string path = (d.Path ?? "").ToLowerInvariant();
@@ -510,6 +513,7 @@ namespace PeripheralBattery
             if (n.IndexOf("usb composite device", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (n.IndexOf("consumer control device", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (n.IndexOf("xbox 360 controller", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (n.IndexOf("xbox 360 for windows", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (n.IndexOf("controller (", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (n.IndexOf("game controller", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (n.IndexOf("gamepad", StringComparison.OrdinalIgnoreCase) >= 0) return true;
@@ -551,6 +555,8 @@ namespace PeripheralBattery
         {
             if (vid == 0x37D7 && pid == 0x2814) return "Flydigi Vader 5S Pro";
             if (vid == 0x3537 && pid == 0x10B9) return "GameSir G7 Pro";
+            if (vid == 0x413D && pid == 0x2104) return "Xbox 360 Wireless Controller (2.4G)";
+            if (vid == 0x045E && pid == 0x028E) return "Xbox 360 Controller for Windows";
             if (vid == 0x20BC && pid == 0x514A) return "BEITONG 鲲鹏50 (514A)";
             if (vid == 0x20BC && pid == 0x5174) return "BEITONG 鲲鹏70 (5174)";
             if (vid == 0x20BC && (pid == 0x514A || pid == 0x5174))

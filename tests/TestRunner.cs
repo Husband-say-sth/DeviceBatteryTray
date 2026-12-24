@@ -277,6 +277,37 @@ namespace PeripheralBattery
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
 
+        [Test]
+        private static void TestXboxReceiverNamesAndCleanup()
+        {
+            AssertEqual("Xbox 360 无线手柄（2.4G）",
+                NameResolver.ResolveOffline("Xbox 360 Wireless Controller (2.4G)"),
+                "2.4G 360 receiver Chinese name");
+            AssertEqual("Xbox 360 有线手柄",
+                NameResolver.ResolveOffline("Xbox 360 Controller for Windows"),
+                "wired 360 controller Chinese name");
+            AppState state = new AppState();
+            DeviceRecord fakeKeyboard = new DeviceRecord();
+            fakeKeyboard.Id = "hid:413D:2104:forwindows";
+            fakeKeyboard.Name = "XBOX 360 For Windows";
+            state.Devices.Add(fakeKeyboard);
+            DeviceRecord gamepad = new DeviceRecord();
+            gamepad.Id = "pnp:USB/VID_413D&PID_2104&MI_00/7&1D45DF49&0&0000";
+            gamepad.Name = "手柄 413D:2104";
+            state.Devices.Add(gamepad);
+            DeviceRecord wired = new DeviceRecord();
+            wired.Id = "pnp:USB/VID_045E&PID_028E/32869698";
+            wired.Name = "手柄 045E:028E";
+            state.Devices.Add(wired);
+            StateMigrations.NormalizeLegacyControllerRecords(state);
+            AssertEqual(2, state.Devices.Count, "fake HID keyboard removed");
+            AssertEqual("Xbox 360 Wireless Controller (2.4G)", state.Devices[0].Name, "receiver English name");
+            AssertEqual("Xbox 360 无线手柄（2.4G）", state.Devices[0].ChineseName, "receiver Chinese name");
+            AssertEqual("2.4 GHz", state.Devices[0].Via, "receiver transport");
+            AssertEqual("Xbox 360 Controller for Windows", state.Devices[1].Name, "wired controller English name");
+            AssertEqual("Xbox 360 有线手柄", state.Devices[1].ChineseName, "wired controller Chinese name");
+        }
+
         private static int Main()
         {
             MethodInfo[] methods = typeof(TestRunner).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);

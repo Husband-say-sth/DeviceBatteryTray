@@ -20,6 +20,7 @@ $files = @(
     (Join-Path $src 'History.cs'),
     (Join-Path $src 'StateMigrations.cs'),
     (Join-Path $src 'Backend.cs'),
+    (Join-Path $src 'NameResolver.cs'),
     (Join-Path $src 'HidNative.cs')
 )
 $argsList = @(

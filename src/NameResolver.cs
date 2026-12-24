@@ -9,7 +9,7 @@ namespace PeripheralBattery
 {
     internal static class NameResolver
     {
-        public const int Version = 3;
+        public const int Version = 4;
 
         // 已核验的型号/系列品牌别名（联网核对过）；优先于在线搜索，保证常见外设立即显示品牌。
         private static readonly string[][] ModelBrandRules = new string[][]
@@ -56,6 +56,9 @@ namespace PeripheralBattery
             new string[] { "HUAWEI", "华为" },
             new string[] { "VEGA108", "维咖 VEGA108" },
             new string[] { "DualSense", "索尼 DualSense" },
+            new string[] { "Xbox 360 Wireless Controller (2.4G)", "Xbox 360 无线手柄（2.4G）" },
+            new string[] { "Xbox 360 Controller for Windows", "Xbox 360 有线手柄" },
+            new string[] { "Xbox 360 For Windows", "Xbox 360 无线手柄（2.4G）" },
             new string[] { "PiXiu", "貔貅" },
             new string[] { "Wireless", "无线" },
             new string[] { "Keyboard", "键盘" },
