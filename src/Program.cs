@@ -420,6 +420,7 @@ namespace PeripheralBattery
         private readonly Thread listenerThread;
         private UsageGuideForm guideForm;
         private LowBatteryToast activeToast;
+        private string activeToastKind;
         private FloatingBatteryForm floatBar;
         private Icon trayDynamicIcon;
         private string trayIconKey;
@@ -684,6 +685,7 @@ namespace PeripheralBattery
         private void ShowPanel()
         {
             if (disposed) return;
+            if (activeToast != null && AlertRules.IsConnectionAlert(activeToastKind)) CloseActiveToast();
             panel.SetPollSecondsDisplay(GetPollSeconds(), GetBackgroundPollSeconds());
             panel.ShowNearTray();
             if (lastUpdate == DateTime.MinValue || (DateTime.Now - lastUpdate).TotalSeconds > 10) StartRefresh();
@@ -1755,6 +1757,7 @@ namespace PeripheralBattery
             if (state == null || state.Devices == null) return;
             bool quiet = IsQuietHoursNow();
             bool firstRun = !alertsInitialized;
+            bool panelVisible = panel != null && panel.Visible;
             foreach (DeviceRecord d in state.Devices)
             {
                 if (d == null || string.IsNullOrEmpty(d.Id)) continue;
@@ -1782,13 +1785,13 @@ namespace PeripheralBattery
                 bool wasOnline;
                 bool hadPrevious = alertLastOnline.TryGetValue(d.Id, out wasOnline);
                 alertLastOnline[d.Id] = d.Online;
-                if (!firstRun && !d.Hidden && d.Online && (!hadPrevious || !wasOnline) && state.ConnectAlertEnabled && !quiet)
+                if (!firstRun && !panelVisible && !d.Hidden && d.Online && (!hadPrevious || !wasOnline) && state.ConnectAlertEnabled && !quiet)
                 {
                     string body = name + " 已连接";
                     if (d.Level.HasValue) body += "，当前电量 " + (d.Estimate ? "约 " : "") + d.Level.Value + "%";
                     EnqueueAlert("新外设已接入", body + "。", d.Id, "Connect");
                 }
-                if (!firstRun && hadPrevious && wasOnline && !d.Online && !d.Hidden && state.DisconnectAlertEnabled && !quiet)
+                if (!firstRun && !panelVisible && hadPrevious && wasOnline && !d.Online && !d.Hidden && state.DisconnectAlertEnabled && !quiet)
                 {
                     EnqueueAlert("外设已断开", name + " 已断开连接。", d.Id, "Disconnect");
                 }
@@ -1830,28 +1833,23 @@ namespace PeripheralBattery
                 AlertItem candidate = alertQueue.Dequeue();
                 if (candidate == null) continue;
                 if ((now - candidate.CreatedUtc).TotalSeconds > AlertRules.QueueExpirySeconds) continue;
+                if (panel != null && panel.Visible && AlertRules.IsConnectionAlert(candidate.Kind)) continue;
                 alert = candidate;
                 break;
             }
             if (alert == null) return;
-            if (activeToast != null)
-            {
-                try { activeToast.Close(); } catch { }
-                activeToast = null;
-            }
+            CloseActiveToast();
             LowBatteryToast toast = new LowBatteryToast(alert.Title, alert.Body);
             activeToast = toast;
+            activeToastKind = alert.Kind;
             try
             {
-                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                int x = wa.Right - toast.Width - UiTheme.S(14);
-                if (panel != null && panel.Visible)
-                {
-                    int leftOfPanel = panel.Left - toast.Width - UiTheme.S(10);
-                    if (leftOfPanel >= wa.Left + UiTheme.S(10)) x = leftOfPanel;
-                }
-                int y = wa.Bottom - toast.Height - UiTheme.S(14);
-                toast.Location = new Point(x, y);
+                Point loc = AlertRules.ComputeToastLocation(
+                    Screen.PrimaryScreen.WorkingArea, toast.Width, toast.Height,
+                    panel != null && panel.Visible ? (Rectangle?)panel.Bounds : null,
+                    UiTheme.S(14), UiTheme.S(10));
+                toast.Location = loc;
+                if (panel != null && panel.Visible) toast.Owner = panel;
             }
             catch { }
             toast.OpenRequested += delegate
@@ -1861,41 +1859,51 @@ namespace PeripheralBattery
             };
             toast.FormClosed += delegate
             {
-                if (ReferenceEquals(activeToast, toast)) activeToast = null;
+                if (ReferenceEquals(activeToast, toast))
+                {
+                    activeToast = null;
+                    activeToastKind = null;
+                }
             };
             toast.Show();
             toast.StartAutoClose();
             if (alertQueue.Count > 0) alertTimer.Start();
         }
 
+        private void CloseActiveToast()
+        {
+            if (activeToast == null) return;
+            try { activeToast.Close(); } catch { }
+            activeToast = null;
+            activeToastKind = null;
+        }
+
         private void ShowNoticeToast(string title, string message, bool success)
         {
             if (disposed) return;
-            if (activeToast != null)
-            {
-                try { activeToast.Close(); } catch { }
-                activeToast = null;
-            }
+            CloseActiveToast();
             LowBatteryToast toast = new LowBatteryToast(title, message,
                 success ? UiTheme.Good : UiTheme.Bad,
                 success ? "\uE73E" : "\uE783", 4600);
             activeToast = toast;
+            activeToastKind = "Notice";
             try
             {
-                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                int x = wa.Right - toast.Width - UiTheme.S(14);
-                if (panel != null && panel.Visible)
-                {
-                    int leftOfPanel = panel.Left - toast.Width - UiTheme.S(10);
-                    if (leftOfPanel >= wa.Left + UiTheme.S(10)) x = leftOfPanel;
-                }
-                int y = wa.Bottom - toast.Height - UiTheme.S(14);
-                toast.Location = new Point(x, y);
+                Point loc = AlertRules.ComputeToastLocation(
+                    Screen.PrimaryScreen.WorkingArea, toast.Width, toast.Height,
+                    panel != null && panel.Visible ? (Rectangle?)panel.Bounds : null,
+                    UiTheme.S(14), UiTheme.S(10));
+                toast.Location = loc;
+                if (panel != null && panel.Visible) toast.Owner = panel;
             }
             catch { }
             toast.FormClosed += delegate
             {
-                if (ReferenceEquals(activeToast, toast)) activeToast = null;
+                if (ReferenceEquals(activeToast, toast))
+                {
+                    activeToast = null;
+                    activeToastKind = null;
+                }
             };
             toast.Show();
             toast.StartAutoClose();

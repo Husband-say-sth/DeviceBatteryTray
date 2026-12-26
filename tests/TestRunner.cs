@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -304,6 +305,23 @@ namespace PeripheralBattery
             AssertEqual("ZD Classic Legend Wireless Controller", state.Devices[1].Name, "dock English name");
             AssertEqual("致动经典传奇", state.Devices[1].ChineseName, "dock Chinese name");
             AssertEqual("2.4 GHz", state.Devices[1].Via, "dock transport");
+        }
+
+        [Test]
+        private static void TestToastAvoidsVisiblePanel()
+        {
+            AssertTrue(AlertRules.IsConnectionAlert("Connect"), "Connect is connection alert");
+            AssertTrue(AlertRules.IsConnectionAlert("Disconnect"), "Disconnect is connection alert");
+            AssertTrue(!AlertRules.IsConnectionAlert("Low"), "Low is not connection alert");
+            Rectangle wa = new Rectangle(0, 0, 1920, 1080);
+            Rectangle panel = new Rectangle(1472, 344, 440, 728);
+            Point p = AlertRules.ComputeToastLocation(wa, 344, 88, panel, 14, 10);
+            Rectangle toast = new Rectangle(p.X, p.Y, 344, 88);
+            AssertTrue(!toast.IntersectsWith(panel), "toast must not overlap visible panel");
+            AssertTrue(toast.Left >= wa.Left && toast.Right <= wa.Right && toast.Top >= wa.Top && toast.Bottom <= wa.Bottom,
+                "toast stays within working area");
+            Point hidden = AlertRules.ComputeToastLocation(wa, 344, 88, null, 14, 10);
+            AssertEqual(new Point(1920 - 344 - 14, 1080 - 88 - 14), hidden, "hidden panel keeps bottom-right position");
         }
 
         private static int Main()

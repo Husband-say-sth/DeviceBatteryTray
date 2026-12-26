@@ -26,6 +26,7 @@ $files = @(
 $argsList = @(
     '/nologo', '/target:exe', '/optimize-', ('/out:' + $out),
     '/reference:System.dll', '/reference:System.Core.dll',
+    '/reference:System.Drawing.dll',
     '/reference:System.Management.dll', '/reference:System.Web.Extensions.dll',
     '/reference:System.Xml.dll'
 ) + $files
