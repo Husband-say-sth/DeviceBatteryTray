@@ -205,6 +205,18 @@ namespace PeripheralBattery
                 }
                 try
                 {
+                    string markerPath = Path.Combine(StateStore.Folder, "guard-state.txt");
+                    if (File.Exists(markerPath))
+                    {
+                        string previous = "";
+                        try { previous = File.ReadAllText(markerPath).Trim(); } catch { }
+                        CrashDiagnostics.RecordMessage("guard", "previous run ended without clean shutdown",
+                            string.IsNullOrEmpty(previous) ? "guard-state.txt existed without content" : previous);
+                    }
+                }
+                catch { }
+                try
+                {
                     return RunGuardLoop(args);
                 }
                 catch (Exception ex)
@@ -217,6 +229,17 @@ namespace PeripheralBattery
 
         private static int RunGuardLoop(string[] args)
         {
+            string markerPath = "";
+            try { markerPath = Path.Combine(StateStore.Folder, "guard-state.txt"); } catch { }
+            using (EventWaitHandle shutdownEvent = ShutdownSignal.Create())
+            {
+                shutdownEvent.Reset();
+                return RunGuardLoopCore(args, markerPath, shutdownEvent);
+            }
+        }
+
+        private static int RunGuardLoopCore(string[] args, string markerPath, EventWaitHandle shutdownEvent)
+        {
             string exePath = Application.ExecutablePath;
             if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
             {
@@ -224,6 +247,8 @@ namespace PeripheralBattery
             }
             string workingDir = "";
             try { workingDir = Path.GetDirectoryName(exePath); } catch { }
+            DateTime nextBeat = DateTime.MinValue;
+            TouchGuardMarker(markerPath);
 
             Process collector = null;
             DateTime collectorStarted = DateTime.MinValue;
@@ -245,6 +270,23 @@ namespace PeripheralBattery
             {
                 Thread.Sleep(250);
                 DateTime now = DateTime.Now;
+                if (shutdownEvent != null && shutdownEvent.WaitOne(0))
+                {
+                    StateStore.Log("guard: system shutdown requested, stopping cleanly");
+                    StopCollector(collector);
+                    try
+                    {
+                        if (worker != null && !worker.HasExited) worker.WaitForExit(1200);
+                    }
+                    catch { }
+                    try { if (File.Exists(markerPath)) File.Delete(markerPath); } catch { }
+                    return 0;
+                }
+                if (now >= nextBeat)
+                {
+                    TouchGuardMarker(markerPath);
+                    nextBeat = now.AddSeconds(5);
+                }
 
                 // 1) 采集进程与 UI 进程完全独立：任一崩溃都不影响另一个继续运行。
                 int collectorCode;
@@ -291,6 +333,7 @@ namespace PeripheralBattery
                     {
                         StateStore.Log("guard: worker exited normally");
                         StopCollector(collector);
+                        try { if (File.Exists(markerPath)) File.Delete(markerPath); } catch { }
                         return 0;
                     }
                     if (runSeconds > 60) workerCrashCount = 0;
@@ -307,6 +350,18 @@ namespace PeripheralBattery
                     workerStarted = DateTime.Now;
                 }
             }
+        }
+
+        private static void TouchGuardMarker(string markerPath)
+        {
+            if (string.IsNullOrEmpty(markerPath)) return;
+            try
+            {
+                File.WriteAllText(markerPath, "started=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                    " pid=" + Process.GetCurrentProcess().Id + " beat=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    new System.Text.UTF8Encoding(false));
+            }
+            catch { }
         }
 
         private static int RunWorker(string[] args)
@@ -344,7 +399,19 @@ namespace PeripheralBattery
                     return 0;
                 }
                 using (EventWaitHandle showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName))
+                using (EventWaitHandle shutdownEvent = ShutdownSignal.Create())
                 {
+                    Microsoft.Win32.SessionEndingEventHandler sessionEnding = delegate
+                    {
+                        try
+                        {
+                            shutdownEvent.Set();
+                            CollectorBridge.SignalExit();
+                        }
+                        catch { }
+                        try { Environment.Exit(0); } catch { }
+                    };
+                    try { SystemEvents.SessionEnding += sessionEnding; } catch { }
                     bool background = false;
                     bool guide = false;
                     if (args != null)
@@ -355,7 +422,14 @@ namespace PeripheralBattery
                             if (string.Equals(arg, "--guide", StringComparison.OrdinalIgnoreCase)) guide = true;
                         }
                     }
-                    Application.Run(new TrayContext(showEvent, background || guide, guide));
+                    try
+                    {
+                        Application.Run(new TrayContext(showEvent, background || guide, guide));
+                    }
+                    finally
+                    {
+                        try { SystemEvents.SessionEnding -= sessionEnding; } catch { }
+                    }
                 }
             }
             return 0;

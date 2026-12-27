@@ -3667,6 +3667,14 @@ namespace PeripheralBattery
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing)
+            {
+                ShutdownSignal.Notify();
+                try { CollectorBridge.SignalExit(); } catch { }
+                if (dragRow != null) CancelActiveDrag();
+                base.OnFormClosing(e);
+                return;
+            }
             e.Cancel = true;
             if (dragRow != null) CancelActiveDrag();
             Hide();
