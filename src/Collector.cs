@@ -492,6 +492,7 @@ namespace PeripheralBattery
                     List<string> knownNames = LoadKnownNames();
                     result.Readings.AddRange(Backend.PollControllers());
                     Backend.EnrichDualSenseBattery(result.Readings);
+                    Backend.EnrichFlydigiChargingBattery(result.Readings);
                     result.Readings.AddRange(Backend.PollGenericHid(result.Readings, knownNames));
                 }
                 power = Backend.ReadLaptop(laptopModel);

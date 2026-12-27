@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = '',
     [string]$Iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 )

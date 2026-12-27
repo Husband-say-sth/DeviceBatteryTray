@@ -308,6 +308,47 @@ namespace PeripheralBattery
         }
 
         [Test]
+        private static void TestFlydigiChargingStepEstimate()
+        {
+            byte[] reply = new byte[33];
+            reply[0] = 0x00;
+            reply[1] = 0x5A;
+            reply[2] = 0xA5;
+            reply[3] = 0x01;
+            reply[4] = 0x01;
+            reply[6] = 150;
+            reply[7] = 1;
+            reply[12] = 0x1A; // Apex 6, charging, step 10/10
+            int level;
+            bool charging;
+            bool estimate;
+            bool full;
+            AssertTrue(Backend.TryParseFlydigiBattery(reply, 0x2502, out level, out charging, out estimate, out full), "Apex 6 charging reply parsed");
+            AssertEqual(100, level, "Apex 6 charging step -> 100%");
+            AssertTrue(charging, "Apex 6 charging state");
+            AssertTrue(estimate, "Apex 6 charging value marked as estimate");
+            AssertTrue(!full, "Apex 6 charging is not full state");
+
+            reply[12] = 0x07; // Apex 6, on battery, step 7/10
+            AssertTrue(Backend.TryParseFlydigiBattery(reply, 0x2502, out level, out charging, out estimate, out full), "Apex 6 battery reply parsed");
+            AssertEqual(70, level, "Apex 6 7/10 step -> 70%");
+            AssertTrue(!charging, "Apex 6 on battery");
+            AssertTrue(estimate, "Apex 6 step estimate");
+
+            reply[12] = 0x2A; // Apex 6, charged
+            AssertTrue(Backend.TryParseFlydigiBattery(reply, 0x2502, out level, out charging, out estimate, out full), "Apex 6 full reply parsed");
+            AssertEqual(100, level, "Apex 6 full -> 100%");
+            AssertTrue(full, "Apex 6 full state");
+
+            reply[6] = 0xA5;
+            reply[12] = 0x13; // Vader 5S Pro, charging, step 3/5
+            AssertTrue(Backend.TryParseFlydigiBattery(reply, 0x2814, out level, out charging, out estimate, out full), "Vader charging reply parsed");
+            AssertEqual(60, level, "Vader charging step -> 60%");
+            AssertTrue(charging, "Vader charging state");
+            AssertTrue(estimate, "Vader charging value marked as estimate");
+        }
+
+        [Test]
         private static void TestToastAvoidsVisiblePanel()
         {
             AssertTrue(AlertRules.IsConnectionAlert("Connect"), "Connect is connection alert");

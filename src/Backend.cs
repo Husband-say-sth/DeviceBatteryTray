@@ -342,38 +342,95 @@ namespace PeripheralBattery
                         request[5] = 0x00;
                         if (!session.Write(request, 900)) continue;
                         byte[] reply = session.Read(1500);
-                        if (reply == null || reply.Length < 12) continue;
-                        int offset = (reply[0] == 0x00 || reply[0] == 0x04) ? 1 : 0;
-                        if (reply.Length < offset + 12) continue;
-                        byte[] body = new byte[reply.Length - offset];
-                        Array.Copy(reply, offset, body, 0, body.Length);
-                        if (body[0] != 0x5A || body[1] != 0xA5 || body[2] != 0x01) continue;
-                        if (body[5] != 0xA5) continue;
-                        int state = body[11] >> 4;
-                        int step = body[11] & 0x0F;
-                        if (state == 0)
-                        {
-                            if (step < 0 || step > 5) continue;
-                            level = (int)Math.Round(step * 100.0 / 5.0);
-                            estimate = true;
-                            return true;
-                        }
-                        if (state == 1)
-                        {
-                            charging = true;
-                            return true;
-                        }
-                        if (state == 2)
-                        {
-                            level = 100;
-                            full = true;
-                            return true;
-                        }
+                        if (TryParseFlydigiBattery(reply, pid, out level, out charging, out estimate, out full)) return true;
                     }
                 }
             }
             catch { }
             return false;
+        }
+
+        // Flydigi's charging state carries a level step, not a percentage. SDL shows
+        // that step while charging; Flydigi's own software hides the number. Use the
+        // step as an explicitly marked estimate instead of losing the reading.
+        internal static bool TryParseFlydigiBattery(byte[] reply, ushort pid, out int level, out bool charging, out bool estimate, out bool full)
+        {
+            level = -1;
+            charging = false;
+            estimate = false;
+            full = false;
+            if (reply == null || reply.Length < 12) return false;
+            int offset = (reply[0] == 0x00 || reply[0] == 0x04) ? 1 : 0;
+            if (reply.Length < offset + 12) return false;
+            byte[] body = new byte[reply.Length - offset];
+            Array.Copy(reply, offset, body, 0, body.Length);
+            if (body[0] != 0x5A || body[1] != 0xA5 || body[2] != 0x01) return false;
+            if (body[6] > 2) return false;
+            int steps;
+            if (pid == 0x2502)
+            {
+                // Apex 6: models 149/150/152, ten battery steps.
+                if (body[5] != 149 && body[5] != 150 && body[5] != 152) return false;
+                steps = 10;
+            }
+            else if (pid == 0x2814)
+            {
+                // Vader 5S Pro: five battery steps.
+                if (body[5] != 0xA5) return false;
+                steps = 5;
+            }
+            else
+            {
+                return false;
+            }
+            int state = body[11] >> 4;
+            int step = body[11] & 0x0F;
+            if (step < 0 || step > steps) return false;
+            if (state == 0)
+            {
+                level = (int)Math.Round(step * 100.0 / steps);
+                estimate = true;
+                return true;
+            }
+            if (state == 1)
+            {
+                // Step is the battery level while charging (SDL displays it).
+                level = (int)Math.Round(step * 100.0 / steps);
+                charging = true;
+                estimate = true;
+                return true;
+            }
+            if (state == 2)
+            {
+                level = 100;
+                full = true;
+                return true;
+            }
+            return false;
+        }
+
+        public static void EnrichFlydigiChargingBattery(List<DeviceReading> readings)
+        {
+            if (readings == null) return;
+            foreach (DeviceReading r in readings)
+            {
+                if (r == null || !r.Online || r.Level.HasValue) continue;
+                bool apex6 = string.Equals(r.Id, "dev:flydigi-apex-6", StringComparison.OrdinalIgnoreCase) ||
+                             (r.Name != null && r.Name.IndexOf("Flydigi Apex 6", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!apex6) continue;
+                int level;
+                bool charging;
+                bool estimate;
+                bool full;
+                if (ReadFlydigiBattery(0x37D7, 0x2502, out level, out charging, out estimate, out full))
+                {
+                    if (level >= 0) r.Level = level;
+                    r.Charging = charging;
+                    r.Estimate = estimate;
+                    r.FullOnCharger = full;
+                    r.Detail = r.Level.HasValue ? "Flydigi vendor HID (charging step estimate)" : "Flydigi Apex 6 充电中";
+                }
+            }
         }
 
         private static bool ReadBeitongBattery(ushort vid, ushort pid, out int level, out bool charging)

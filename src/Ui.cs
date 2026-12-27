@@ -1999,6 +1999,16 @@ namespace PeripheralBattery
                     }
                 }
             }
+            else if (record.Charging)
+            {
+                TextRenderer.DrawText(g, "充电中", SmallFont, statusRect, UiTheme.Good,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            }
+            else if (record.FullOnCharger)
+            {
+                TextRenderer.DrawText(g, "已充满", SmallFont, statusRect, UiTheme.Muted,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            }
             else
             {
                 TextRenderer.DrawText(g, "电量不可用", SmallFont, statusRect, UiTheme.Muted,

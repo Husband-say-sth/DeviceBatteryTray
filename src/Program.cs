@@ -816,6 +816,14 @@ namespace PeripheralBattery
                 string pct = (device.Estimate ? "≈" : "") + device.Level.Value + "%";
                 level = device.Charging ? pct + " · 充电中" : (device.FullOnCharger ? pct + " · 已充满" : pct);
             }
+            else if (device.Charging)
+            {
+                level = "充电中";
+            }
+            else if (device.FullOnCharger)
+            {
+                level = "已充满";
+            }
             else
             {
                 level = "电量不可用";
